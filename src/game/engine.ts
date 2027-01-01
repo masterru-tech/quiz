@@ -322,7 +322,7 @@ export function resolveChaos(
           text: `Обмен с ${leader.name}`,
           delta: leader.score - actor.score,
           others: [{ id: leader.id, delta: actor.score - leader.score }],
-          detail: `Рулетка судьбы: баллы ${actor.name} и лидера (${leader.name}) меняются местами!`,
+          detail: `Рулетка судьбы: очки игроков поменялись местами — ${actor.name} и ${leader.name} обменялись балансами!`,
           swapWithLeader: true,
           boxIndex: 2,
         },
