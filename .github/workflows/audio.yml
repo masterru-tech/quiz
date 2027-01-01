@@ -66,7 +66,7 @@ jobs:
 
           for pass in 1 2 3 4 5 6 7 8; do
             set +e
-            python3 scripts/generate_audio.py $FORCE --workers 2 --limit 12
+            python3 scripts/generate_audio.py $FORCE --workers 2 --limit 30
             code=$?
             set -e
             git add public/audio scripts/question_lines.json
