@@ -70,7 +70,10 @@ export default function FinalScreen({ state, onNewGame }: Props) {
     sfx.confettiPop()
     playVoice('final')
     const t1 = window.setTimeout(() => playVoice('winner'), 2200)
-    const t2 = window.setTimeout(() => sfx.confettiPop(), 2600)
+    const t2 = window.setTimeout(() => {
+      sfx.confettiPop()
+      playVoice('applause', { interrupt: false })
+    }, 2600)
     const t3 = window.setTimeout(() => playVoice('thanks'), 5200)
     return () => {
       window.clearTimeout(t1)

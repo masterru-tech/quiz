@@ -128,6 +128,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     setCoinSide(pick)
     setPhase('anim')
     sfx.coin()
+    playVoice('coin_toss')
     const t = window.setTimeout(() => onResolve({ coinPick: pick }), 1900)
     timers.current.push(t)
   }

@@ -50,7 +50,12 @@ export default function QuestionStage({
     setSecondsLeft(TIMER_SECONDS)
     setRunning(true)
     timedRef.current = false
-  }, [timerKey])
+    // Ведущий объявляет 15 секунд на раздумье в колонке «Да или Нет»
+    if (question.column === 'facts') {
+      const t = window.setTimeout(() => playVoice('timer15'), 600)
+      return () => window.clearTimeout(t)
+    }
+  }, [timerKey, question.column])
 
   useEffect(() => {
     if (reveal || !running) return
@@ -68,6 +73,7 @@ export default function QuestionStage({
       if (!timedRef.current) {
         timedRef.current = true
         sfx.timeout()
+        playVoice('timeup')
       }
       return
     }
