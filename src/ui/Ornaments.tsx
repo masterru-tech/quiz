@@ -151,5 +151,5 @@ export function useSpeaking(): boolean {
 
 /** Произнести реплику с автоматической подменой (для событий). */
 export function say(key: Parameters<typeof playVoice>[0]): void {
-  playVoice(key, { interrupt: true })
+  playVoice(key)
 }

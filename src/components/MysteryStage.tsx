@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import type { ChaosOutcome, CurrentCell, Player } from '../types'
 import { Host, useSpeaking } from '../ui/Ornaments'
+import { stopVoiceSoon } from '../audio/voice'
 
 type Props = {
   current: CurrentCell
@@ -11,6 +13,9 @@ type Props = {
 /** Результат бонусной ячейки «НЕ ОТКРЫВАТЬ!»: +200 или −400. */
 export default function MysteryStage({ current, player, outcome, onContinue }: Props) {
   const speaking = useSpeaking()
+
+  // Уходим с экрана бонуса — глушим ведущего (StrictMode отменит остановку).
+  useEffect(() => () => stopVoiceSoon(), [])
   const win = outcome.delta > 0
   return (
     <div className="flex h-full min-h-0 gap-3 lg:gap-5">

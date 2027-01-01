@@ -10,7 +10,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "audio": "bash scripts/generate-audio.sh",
-    "test": "node --test tests/content.test.mjs tests/engine.test.mjs",
+    "test": "node --test tests/content.test.mjs tests/engine.test.mjs tests/audio.test.mjs",
     "smoke": "vite build --ssr src/smoke.tsx --outDir dist-ssr --logLevel error && node dist-ssr/smoke.js",
     "questions": "node scripts/extract_questions.mjs",
     "build:uitest": "vite build --ssr src/uiTestEntry.tsx --outDir dist-ui --logLevel error",

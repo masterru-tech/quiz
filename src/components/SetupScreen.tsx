@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BackgroundOrnaments, Host, LightMotes, preloadHostFrames, useSpeaking } from '../ui/Ornaments'
-import { playVoice, stopVoice } from '../audio/voice'
+import { playVoice, stopVoice, stopVoiceSoon } from '../audio/voice'
 import { sfx, unlockAudio } from '../audio/sfx'
 import { uid } from '../game/engine'
 import type { Player } from '../types'
@@ -42,7 +42,11 @@ export default function SetupScreen({ onStart }: { onStart: (players: Player[]) 
         playVoice('welcome')
       }
     }, 400)
-    return () => window.clearTimeout(t)
+    return () => {
+      window.clearTimeout(t)
+      // Ушли со старта в игру — приветствие больше не нужно.
+      stopVoiceSoon()
+    }
   }, [])
 
   function update(id: string, value: string) {

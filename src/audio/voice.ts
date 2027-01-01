@@ -3,7 +3,13 @@
  * 1) Локальные mp3 из public/audio (сгенерированы edge-tts, ru-RU-DmitryNeural).
  * 2) Фолбэк — только мужские русские голоса браузера (Dmitry / Pavel / Yuri).
  * Скорость воспроизведения всегда 1.0.
+ *
+ * Вся низкоуровневая работа (один HTMLAudioElement, остановка предыдущей
+ * реплики, очередь без наложений, защита от двойного запуска) живёт в
+ * singleton-менеджере `audioManager` (см. ./manager.ts).
  */
+
+import { audioManager } from './manager'
 
 export const VOICE_VERSION = '?v=2'
 
@@ -70,97 +76,10 @@ const audioUrl = (key: VoiceKey): string => `${BASE}audio/${key}.mp3${VOICE_VERS
 /** Адрес озвучки конкретного вопроса (генерируется из текста вопроса). */
 export const questionAudioUrl = (id: string): string => `${BASE}audio/q/${id}.mp3${VOICE_VERSION}`
 
-let current: HTMLAudioElement | null = null
-let speaking = false
-let onStateChange: ((speaking: boolean) => void) | null = null
-let voiceEnabled = true
-let volume = 0.95
-
-/** Мужские русские голоса для фолбэка. */
-const MALE_HINTS = ['dmitry', 'dmitriy', 'pavel', 'yuri', 'yuriy', 'иван', 'пётр']
-const FEMALE_HINTS = ['svetlana', 'irina', 'elena', 'alena', 'наталья', 'милена', 'kseniya', 'polina', 'katya', 'anna']
-
-const FEMALE_HINTS_LOWER = [...FEMALE_HINTS, 'female', 'женск']
-
-function pickRussianMaleVoice(): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
-  const voices = window.speechSynthesis.getVoices()
-  const ru = voices.filter((v) => v.lang?.toLowerCase().startsWith('ru'))
-  const males = ru.filter((v) => {
-    const n = v.name.toLowerCase()
-    if (FEMALE_HINTS_LOWER.some((f) => n.includes(f))) return false
-    return MALE_HINTS.some((m) => n.includes(m))
-  })
-  if (males.length) return males[0]
-  return null
-}
-
-function speakFallback(text: string): boolean {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false
-  const voice = pickRussianMaleVoice()
-  if (!voice) return false
-  window.speechSynthesis.cancel()
-  const u = new SpeechSynthesisUtterance(text)
-  u.voice = voice
-  u.lang = 'ru-RU'
-  u.rate = 0.97
-  u.pitch = 1.0
-  u.volume = volume
-  setSpeaking(true)
-  u.onend = () => setSpeaking(false)
-  u.onerror = () => setSpeaking(false)
-  window.speechSynthesis.speak(u)
-  return true
-}
-
-function setSpeaking(v: boolean): void {
-  speaking = v
-  onStateChange?.(v)
-}
-
-/** Подписка на «говорит ли ведущий» (для анимации рта). */
-export function subscribeSpeaking(cb: (speaking: boolean) => void): () => void {
-  onStateChange = cb
-  cb(speaking)
-  return () => {
-    if (onStateChange === cb) onStateChange = null
-  }
-}
-
-export function isSpeaking(): boolean {
-  return speaking
-}
-
-export function setVoiceEnabled(v: boolean): void {
-  voiceEnabled = v
-  if (!v) stopVoice()
-}
-
-export function isVoiceEnabled(): boolean {
-  return voiceEnabled
-}
-
-export function setVoiceVolume(v: number): void {
-  volume = Math.max(0, Math.min(1, v))
-}
-
-export function stopVoice(): void {
-  if (current) {
-    try {
-      current.pause()
-      current.currentTime = 0
-    } catch {
-      /* noop */
-    }
-    current = null
-  }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel()
-  }
-  setSpeaking(false)
-}
-
-/** Тексты для фолбэка (если mp3 недоступен). */
+/**
+ * Тексты для фолбэка (если mp3 недоступен).
+ * Мужские русские голоса браузера: Dmitry / Pavel / Yuri (см. MALE_HINTS в manager.ts).
+ */
 const FALLBACK_TEXT: Partial<Record<VoiceKey, string>> = {
   welcome: 'Добро пожаловать на семейный квиз!',
   rules: 'Правила простые: выбирайте ячейку, отвечайте на вопрос и зарабатывайте очки.',
@@ -178,133 +97,153 @@ const FALLBACK_TEXT: Partial<Record<VoiceKey, string>> = {
   final: 'Финал! Подводим итоги!',
   winner: 'Победитель определён!',
   thanks: 'Спасибо за игру, вы все молодцы!',
+  kick: 'Игрок выбывает из игры, остальные продолжают!',
 }
 
 export type PlayOptions = {
-  /** Прервать текущую реплику. */
-  interrupt?: boolean
-  /** Колбэк по завершении (или сразу при ошибке). */
+  /** Колбэк по завершении реплики (или сразу при ошибке/отмене). */
   onEnd?: () => void
+  /**
+   * Не перебивать звучащую сейчас реплику, а встать сразу после неё.
+   * Нужно, когда новая фраза логически продолжает предыдущую
+   * (приветствие колонки → вопрос, реакция → передача хода).
+   */
+  afterCurrent?: boolean
 }
 
-/** Проигрывает реплику ведущего. Возвращает true, если удалось запустить. */
+/** Подписка на «говорит ли ведущий» (для анимации рта). */
+export function subscribeSpeaking(cb: (speaking: boolean) => void): () => void {
+  return audioManager.subscribe(cb)
+}
+
+export function isSpeaking(): boolean {
+  return audioManager.isSpeaking()
+}
+
+export function setVoiceEnabled(v: boolean): void {
+  audioManager.setEnabled(v)
+}
+
+export function isVoiceEnabled(): boolean {
+  return audioManager.isEnabled()
+}
+
+export function setVoiceVolume(v: number): void {
+  audioManager.setVolume(v)
+}
+
+/**
+ * Мгновенная остановка: пауза, сброс позиции, отмена очереди таймеров и
+ * speechSynthesis. Вызывается, когда игрок закрывает окно/нажимает другую
+ * карточку.
+ */
+export function stopVoice(): void {
+  audioManager.stop()
+}
+
+/**
+ * Отложенная остановка — для размонтирования компонентов: в StrictMode
+ * эффект снимается и сразу монтируется заново, поэтому глушим звук только
+ * если за delay не началась новая реплика.
+ */
+export function stopVoiceSoon(delay = 90): void {
+  audioManager.stopSoon(delay)
+}
+
+/** Отменить отложенную остановку (реплика продолжает играть). */
+export function keepVoiceAlive(): void {
+  audioManager.keepAlive()
+}
+
+/** Проигрывает реплику ведущего. Предыдущая реплика глушится. */
 export function playVoice(key: VoiceKey, opts: PlayOptions = {}): boolean {
-  if (!voiceEnabled) {
-    opts.onEnd?.()
-    return false
-  }
-  const { interrupt = true, onEnd } = opts
-  if (interrupt) stopVoice()
-  const el = new Audio(audioUrl(key))
-  el.playbackRate = 1.0
-  el.volume = volume
-  el.preload = 'auto'
-  current = el
-  const finish = () => {
-    if (current === el) {
-      setSpeaking(false)
-      current = null
-    }
-    onEnd?.()
-  }
-  el.onplaying = () => setSpeaking(true)
-  el.onended = finish
-  el.onerror = () => {
-    // mp3 не загрузился — пробуем мужской русский голос браузера
-    const text = FALLBACK_TEXT[key]
-    if (text && speakFallback(text)) {
-      const check = window.setInterval(() => {
-        if (!window.speechSynthesis.speaking) {
-          window.clearInterval(check)
-          finish()
-        }
-      }, 120)
-    } else {
-      finish()
-    }
-  }
-  el.play().catch(() => {
-    const text = FALLBACK_TEXT[key]
-    if (text && speakFallback(text)) {
-      const check = window.setInterval(() => {
-        if (!window.speechSynthesis.speaking) {
-          window.clearInterval(check)
-          finish()
-        }
-      }, 120)
-    } else {
-      finish()
-    }
-  })
-  return true
+  return audioManager.play(
+    {
+      key,
+      url: audioUrl(key),
+      fallbackText: FALLBACK_TEXT[key],
+      onEnd: opts.onEnd,
+    },
+    { afterCurrent: opts.afterCurrent },
+  )
 }
 
-/** Озвучивает текст вопроса голосом ведущего (файл public/audio/q/<id>.mp3). */
-export function playQuestionVoice(questionId: string, opts: PlayOptions = {}): boolean {
-  if (!voiceEnabled) {
-    opts.onEnd?.()
-    return false
-  }
-  const { interrupt = true, onEnd } = opts
-  if (interrupt) stopVoice()
-  const el = new Audio(questionAudioUrl(questionId))
-  el.playbackRate = 1.0
-  el.volume = volume
-  current = el
-  const finish = () => {
-    if (current === el) {
-      setSpeaking(false)
-      current = null
-    }
-    onEnd?.()
-  }
-  el.onplaying = () => setSpeaking(true)
-  el.onended = finish
-  el.onerror = finish
-  el.play().catch(finish)
-  return true
+/**
+ * Проигрывает цепочку реплик строго последовательно: вторая начнётся только
+ * по onended первой. `opts.onEnd` вызывается по завершении последней.
+ */
+export function playVoiceChain(keys: VoiceKey[], opts: PlayOptions = {}): boolean {
+  return audioManager.play(
+    keys.map((key, i) => ({
+      key,
+      url: audioUrl(key),
+      fallbackText: FALLBACK_TEXT[key],
+      onEnd: i === keys.length - 1 ? opts.onEnd : undefined,
+    })),
+    { afterCurrent: opts.afterCurrent },
+  )
 }
 
-/** Произвольная реплика (для событий, где текст собирается на лету). */
-export function playVoiceArtifact(key: VoiceKey, fallbackText?: string, opts: PlayOptions = {}): boolean {
-  if (!voiceEnabled) {
-    opts.onEnd?.()
-    return false
-  }
-  const { interrupt = true, onEnd } = opts
-  if (interrupt) stopVoice()
-  const el = new Audio(audioUrl(key))
-  el.playbackRate = 1.0
-  el.volume = volume
-  current = el
-  const finish = () => {
-    if (current === el) {
-      setSpeaking(false)
-      current = null
-    }
-    onEnd?.()
-  }
-  el.onplaying = () => setSpeaking(true)
-  el.onended = finish
-  el.onerror = () => {
-    if (fallbackText && speakFallback(fallbackText)) {
-      const check = window.setInterval(() => {
-        if (!window.speechSynthesis.speaking) {
-          window.clearInterval(check)
-          finish()
-        }
-      }, 120)
-    } else finish()
-  }
-  el.play().catch(() => {
-    if (fallbackText && speakFallback(fallbackText)) {
-      const check = window.setInterval(() => {
-        if (!window.speechSynthesis.speaking) {
-          window.clearInterval(check)
-          finish()
-        }
-      }, 120)
-    } else finish()
+/**
+ * Планирует реплику через delay. Таймер отменяется при любом stop()/play(),
+ * поэтому отложенная фраза не перебьёт новое действие игрока.
+ */
+export function scheduleVoice(key: VoiceKey, delay: number, opts: PlayOptions = {}): { cancel: () => void } {
+  return audioManager.schedule(delay, () => playVoice(key, opts))
+}
+
+/** Планирует цепочку реплик (вторая — строго по onended первой). */
+export function scheduleVoiceChain(
+  keys: VoiceKey[],
+  delay: number,
+  opts: PlayOptions = {},
+): { cancel: () => void } {
+  return audioManager.schedule(delay, () => playVoiceChain(keys, opts))
+}
+
+/** Планирует произвольное действие (не голос) с отменой при stop()/play(). */
+export function schedule(delay: number, fn: () => void): { cancel: () => void } {
+  return audioManager.schedule(delay, fn)
+}
+
+/**
+ * Добавляет реплику в очередь: она зазвучит после текущей (не перебивая её).
+ * Удобно для цепочек «реакция → передача хода».
+ */
+export function enqueueVoice(key: VoiceKey, opts: PlayOptions = {}): boolean {
+  return audioManager.enqueue({
+    key,
+    url: audioUrl(key),
+    fallbackText: FALLBACK_TEXT[key],
+    onEnd: opts.onEnd,
   })
-  return true
+}
+
+/**
+ * Озвучивает текст вопроса голосом ведущего (файл public/audio/q/<id>.mp3).
+ * `fallbackText` — текст вопроса для фолбэка через speechSynthesis.
+ */
+export function playQuestionVoice(
+  questionId: string,
+  opts: PlayOptions & { fallbackText?: string; afterCurrent?: boolean } = {},
+): boolean {
+  return audioManager.play(
+    {
+      key: `q:${questionId}`,
+      url: questionAudioUrl(questionId),
+      fallbackText: opts.fallbackText,
+      onEnd: opts.onEnd,
+    },
+    { afterCurrent: opts.afterCurrent },
+  )
+}
+
+/** Состояние менеджера (для тестов и отладки). */
+export function voiceState(): { key: string; queued: number; speaking: boolean; plays: number } {
+  return {
+    key: audioManager.currentKey(),
+    queued: audioManager.queued(),
+    speaking: audioManager.isSpeaking(),
+    plays: audioManager.playCount,
+  }
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import type { GameState, Player } from '../types'
 import { scoreBoard } from '../game/engine'
 import { sfx } from '../audio/sfx'
-import { playVoice } from '../audio/voice'
+import { playVoiceChain, stopVoice } from '../audio/voice'
 import { Host, useSpeaking } from '../ui/Ornaments'
 
 type Props = {
@@ -68,17 +68,13 @@ export default function FinalScreen({ state, onNewGame }: Props) {
   useEffect(() => {
     sfx.win()
     sfx.confettiPop()
-    playVoice('final')
-    const t1 = window.setTimeout(() => playVoice('winner'), 2200)
-    const t2 = window.setTimeout(() => {
-      sfx.confettiPop()
-      playVoice('applause', { interrupt: false })
-    }, 2600)
-    const t3 = window.setTimeout(() => playVoice('thanks'), 5200)
+    // Одна последовательная цепочка: «Финал!» → «Победитель определён!» →
+    // «Бурные аплодисменты!» → «Спасибо за игру!». Каждая реплика стартует
+    // строго по onended предыдущей, наложений нет.
+    playVoiceChain(['final', 'winner', 'applause', 'thanks'])
     return () => {
-      window.clearTimeout(t1)
-      window.clearTimeout(t2)
-      window.clearTimeout(t3)
+      // Уходим с экрана — глушим всё, что ещё говорит ведущий.
+      stopVoice()
     }
   }, [])
 

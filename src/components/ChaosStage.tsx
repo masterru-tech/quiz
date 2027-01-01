@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChaosId, ChaosOutcome, CurrentCell, GameState, Player } from '../types'
 import { leaderOf, poorestOther } from '../game/engine'
 import { sfx } from '../audio/sfx'
-import { playVoice } from '../audio/voice'
+import { keepVoiceAlive, playVoice, stopVoiceSoon } from '../audio/voice'
 import { Host, useSpeaking } from '../ui/Ornaments'
 
 type Props = {
@@ -48,13 +48,19 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
   const timers = useRef<number[]>([])
 
   useEffect(() => {
+    const list = timers.current
     return () => {
-      timers.current.forEach((t) => window.clearTimeout(t))
+      list.forEach((t) => window.clearTimeout(t))
+      // Ушли с экрана события — глушим ведущего (в StrictMode ремаунт
+      // отменит отложенную остановку).
+      stopVoiceSoon()
     }
   }, [])
 
+  const introFor = useRef('')
+
   useEffect(() => {
-    // Приветственная реплика события
+    // Приветственная реплика события — ровно один раз на событие.
     const voiceMap: Record<ChaosId, Parameters<typeof playVoice>[0]> = {
       coin: 'coin',
       tax: 'tax',
@@ -65,7 +71,14 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
       roulette: 'roulette',
       allin: 'allin',
     }
-    playVoice(voiceMap[chaos])
+    if (introFor.current !== chaos) {
+      introFor.current = chaos
+      // Событие объявляется после приветствия колонки, не перебивая его.
+      playVoice(voiceMap[chaos], { afterCurrent: true })
+    } else {
+      // Повторный заход (StrictMode) — не глушим уже звучащую реплику.
+      keepVoiceAlive()
+    }
     const t = window.setTimeout(
       () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist'].includes(chaos) ? 'choice' : 'anim'),
       200,
@@ -107,9 +120,13 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     timers.current.push(t)
   }
 
-  // Озвучка результата
+  const outcomeSaid = useRef('')
+
+  // Озвучка результата — один раз на событие.
   useEffect(() => {
     if (!outcome) return
+    if (outcomeSaid.current === chaos) return
+    outcomeSaid.current = chaos
     const map: Partial<Record<ChaosId, Parameters<typeof playVoice>[0]>> = {}
     if (chaos === 'coin') map.coin = outcome.delta > 0 ? 'coin_win' : 'coin_lose'
     if (chaos === 'tax') map.tax = outcome.delta > 0 ? 'tax_gain' : 'tax_pay'
@@ -121,7 +138,9 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     if (chaos === 'allin')
       map.allin = outcome.boxIndex === 0 ? 'allin_win' : outcome.boxIndex === 1 ? 'allin_lose' : 'allin_safe'
     const key = map[chaos]
-    if (key) playVoice(key)
+    // Результат объявляется строго после того, как ведущий договорит
+    // вступление («Монетка в воздухе!», «Открываем шкатулку!» и т. д.).
+    if (key) playVoice(key, { afterCurrent: true })
   }, [outcome, chaos])
 
   function startCoin(pick: 'heads' | 'tails') {

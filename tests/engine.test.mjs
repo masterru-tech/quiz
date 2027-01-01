@@ -89,10 +89,12 @@ test('сохранение состояния в localStorage с версией'
 
 test('голос ведущего: локальные mp3 и мужской фолбэк, playbackRate = 1.0', () => {
   const voice = readFileSync(join(root, 'src/audio/voice.ts'), 'utf8')
-  assert.match(voice, /playbackRate = 1\.0/)
-  assert.match(voice, /Dmitry|dmitry/)
-  assert.match(voice, /Pavel|pavel/)
-  assert.match(voice, /Yuri|yuri/)
+  const manager = readFileSync(join(root, 'src/audio/manager.ts'), 'utf8')
+  const all = `${voice}\n${manager}`
+  assert.match(all, /playbackRate = 1\.0/)
+  assert.match(all, /Dmitry|dmitry/)
+  assert.match(all, /Pavel|pavel/)
+  assert.match(all, /Yuri|yuri/)
   assert.match(voice, /\?v=2/)
 })
 

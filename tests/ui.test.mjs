@@ -31,22 +31,40 @@ function setupDom() {
   globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-  // Заглушки медиа-API
+  // Заглушки медиа-API.
+  // FakeAudio ведёт учёт экземпляров: приложение обязано переиспользовать
+  // ОДИН элемент (singleton AudioManager), иначе реплики накладываются.
   class FakeAudio {
     constructor(src) {
-      this.src = src
+      this.src = src ?? ''
       this.playbackRate = 1
       this.volume = 1
       this.currentTime = 0
+      this.onplaying = null
+      this.onended = null
+      this.onerror = null
+      this.playCalls = 0
+      this.pauseCalls = 0
+      FakeAudio.instances.push(this)
     }
     play() {
+      this.playCalls += 1
+      this.onplaying?.()
       setTimeout(() => this.onended?.(), 0)
       return Promise.resolve()
     }
-    pause() {}
+    pause() {
+      this.pauseCalls += 1
+    }
+    removeAttribute(name) {
+      if (name === 'src') this.src = ''
+    }
+    load() {}
   }
+  FakeAudio.instances = []
   window.Audio = FakeAudio
   globalThis.Audio = FakeAudio
+  globalThis.__fakeAudio = FakeAudio
   window.AudioContext = class {
     constructor() {
       this.currentTime = 0
@@ -236,6 +254,19 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
     await tick(80)
     assert.match(text(), /Введите ответ|Да|Нет|Правда/, 'после выбора ×2 открывается вопрос')
   }
+
+  // 10. Озвучка: за весь сценарий создан ровно один HTMLAudioElement
+  // (singleton AudioManager переиспользует его и глушит предыдущую реплику).
+  const audioInstances = globalThis.__fakeAudio.instances
+  assert.equal(
+    audioInstances.length,
+    1,
+    `должен использоваться один аудио-элемент, создано ${audioInstances.length}`,
+  )
+  const audioEl = audioInstances[0]
+  assert.ok(audioEl.playCalls >= 1, 'озвучка должна была запускаться')
+  // После начисления очков предыдущая реплика глушится, а не доигрывает поверх.
+  assert.ok(audioEl.pauseCalls >= 1, 'предыдущая реплика должна ставиться на паузу')
 
   await act(async () => {
     rootHandle.unmount()
