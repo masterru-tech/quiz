@@ -2,12 +2,22 @@
 """Генерация всех реплик ведущего через edge-tts.
 
 Голос: ru-RU-DmitryNeural (молодой мужской), pitch="+0Hz", rate="-3%".
-Лёгкая нормализация громкости через ffmpeg loudnorm (без баса и реверба).
+Лёгкая нормализация громкости через ffmpeg loudnorm (без баса, эха и реверба).
 
-Запуск:  python3 scripts/generate_audio.py [--force]
+Реплики синтезируются параллельно (пул воркеров), каждая с таймаутом,
+поэтому весь набор генерируется за секунды, а не за десятки минут.
+
+Запуск:  python3 scripts/generate_audio.py [--force] [--workers 8]
 Результат: public/audio/<id>.mp3
 """
-import asyncio, json, os, subprocess, sys, tempfile
+import argparse
+import asyncio
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -18,24 +28,12 @@ VOICE = 'ru-RU-DmitryNeural'
 RATE = '-3%'
 PITCH = '+0Hz'
 
-
-async def synth(text, out_path):
-    import edge_tts
-    last = None
-    for attempt in range(4):
-        try:
-            comm = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
-            await asyncio.wait_for(comm.save(out_path), timeout=45)
-            if os.path.exists(out_path) and os.path.getsize(out_path) > 1000:
-                return
-        except Exception as exc:  # noqa: BLE001
-            last = exc
-            await asyncio.sleep(2 + attempt * 2)
-    raise RuntimeError(f'edge-tts failed for {text!r}: {last}')
+# Имена файлов должны совпадать с VoiceKey в src/audio/voice.ts
+NAME_RE = re.compile(r'^[a-z0-9_]+$')
 
 
-def normalize(src, dst):
-    """Лёгкая нормализация громкости: только loudnorm, без эквалайзеров и реверба."""
+def normalize(src: str, dst: str) -> None:
+    """Только нормализация громкости (loudnorm): без эквалайзеров, баса и реверба."""
     cmd = [
         'ffmpeg', '-y', '-loglevel', 'error', '-i', src,
         '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11',
@@ -44,47 +42,78 @@ def normalize(src, dst):
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 1000:
         return
-    msg = (res.stderr or '').strip().replace('\n', ' ')[:400]
+    msg = (res.stderr or '').strip().replace('\n', ' ')[:300]
     print(f'::warning title=loudnorm fallback::{msg}')
-    # Фолбэк: без loudnorm (исходный файл уже нормализован голосовым движком)
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', src,
-                    '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '96k', dst], check=True)
+    # Фолбэк: без loudnorm — голосовой движок уже отдаёт нормализованный звук
+    subprocess.run(
+        ['ffmpeg', '-y', '-loglevel', 'error', '-i', src,
+         '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '96k', dst],
+        check=True,
+    )
 
 
-async def main(force=False):
+async def synth_one(key: str, text: str, tmpdir: str, force: bool) -> tuple[str, str]:
+    """Возвращает (key, 'ok'|'skip'|'fail: причина')."""
+    import edge_tts
+
+    final = os.path.join(OUTDIR, f'{key}.mp3')
+    if not force and os.path.exists(final) and os.path.getsize(final) > 1000:
+        return key, 'skip'
+    raw = os.path.join(tmpdir, f'{key}.raw.mp3')
+    last = None
+    for attempt in range(3):
+        try:
+            comm = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
+            await asyncio.wait_for(comm.save(raw), timeout=40)
+            if os.path.exists(raw) and os.path.getsize(raw) > 1000:
+                normalize(raw, final)
+                if os.path.getsize(final) > 1000:
+                    return key, 'ok'
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            await asyncio.sleep(1.5 + attempt * 1.5)
+    return key, f'fail: {last}'
+
+
+async def main(force: bool, workers: int) -> int:
     lines = json.load(open(SPEC, encoding='utf-8'))
     os.makedirs(OUTDIR, exist_ok=True)
     tmpdir = tempfile.mkdtemp()
-    done = 0
-    for key, text in lines.items():
-        final = os.path.join(OUTDIR, f'{key}.mp3')
-        if os.path.exists(final) and os.path.getsize(final) > 1000 and not force:
-            print(f'skip {key}')
-            continue
-        raw = os.path.join(tmpdir, f'{key}.raw.mp3')
-        try:
-            await synth(text, raw)
-        except Exception as exc:  # noqa: BLE001
-            msg = str(exc).replace('\n', ' ')[:600]
-            print(f'::error title=tts-{key}::{msg}')
-            print(f'FAIL {key}: {msg}')
-            continue
-        try:
-            normalize(raw, final)
-        except Exception as exc:  # noqa: BLE001
-            msg = str(exc).replace('\n', ' ')[:400]
-            print(f'::error title=norm-{key}::{msg}')
-            continue
-        done += 1
-        print(f'ok   {key} ({os.path.getsize(final)} bytes)')
-    print(f'generated {done} clips')
+
+    sem = asyncio.Semaphore(max(1, workers))
+    results: list[tuple[str, str]] = []
+
+    async def guarded(key: str, text: str) -> None:
+        async with sem:
+            res = await synth_one(key, text, tmpdir, force)
+            results.append(res)
+            print(f'{res[1]:<6} {key}', flush=True)
+
+    bad_names = [k for k in lines if not NAME_RE.match(k)]
+    if bad_names:
+        raise SystemExit(f'Некорректные имена реплик: {bad_names}')
+
+    await asyncio.gather(*(guarded(k, v) for k, v in lines.items()))
+
+    ok = sum(1 for _, s in results if s == 'ok')
+    skipped = sum(1 for _, s in results if s == 'skip')
+    failed = [(k, s) for k, s in results if s.startswith('fail')]
+    print(f'\nготово: сгенерировано {ok}, пропущено {skipped}, ошибок {len(failed)} из {len(lines)}')
+    for key, status in failed:
+        print(f'::error title=tts-{key}::{status}')
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--force', action='store_true', help='перегенерировать все файлы')
+    parser.add_argument('--workers', type=int, default=8, help='число параллельных запросов')
+    args = parser.parse_args()
     try:
-        asyncio.run(main('--force' in sys.argv))
+        sys.exit(asyncio.run(main(args.force, args.workers)))
+    except SystemExit:
+        raise
     except Exception:  # noqa: BLE001
         import traceback
-        tb = traceback.format_exc().replace('\n', ' | ')[:900]
-        print(f'::error title=fatal::{tb}')
+        print('::error title=fatal::' + traceback.format_exc().replace('\n', ' | ')[:800])
         raise

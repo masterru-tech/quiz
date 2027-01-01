@@ -12,7 +12,7 @@ import {
   resolveChaos,
   uid,
 } from './game/engine'
-import { loadState, saveState } from './game/storage'
+import { clearState, loadState, saveState } from './game/storage'
 import SetupScreen from './components/SetupScreen'
 import Board, { PlayerChip } from './components/Board'
 import QuestionStage from './components/QuestionStage'
@@ -414,8 +414,11 @@ export default function App() {
 
   const newGame = useCallback(() => {
     stopVoice()
+    scoringRef.current = false
+    clearState()
     setState(null)
     setScored(false)
+    setConfirmKick(null)
   }, [])
 
   const toggleMute = useCallback(() => {

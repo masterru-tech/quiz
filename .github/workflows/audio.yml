@@ -2,13 +2,14 @@ name: Generate host audio
 
 # Генерирует все реплики ведущего через edge-tts (ru-RU-DmitryNeural)
 # и коммитит готовые mp3 в public/audio.
+# Запускается вручную (Actions → Run workflow) или при изменении текстов реплик.
 on:
   workflow_dispatch:
     inputs:
       force:
         description: 'Перегенерировать все файлы'
         type: boolean
-        default: true
+        default: false
   push:
     paths:
       - scripts/voice_lines.json
@@ -25,6 +26,7 @@ concurrency:
 jobs:
   audio:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,12 +43,23 @@ jobs:
         run: ffmpeg -version | head -1
 
       - name: Generate clips
-        run: python3 scripts/generate_audio.py --force
+        timeout-minutes: 10
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            python3 scripts/generate_audio.py --force --workers 8
+          else
+            python3 scripts/generate_audio.py --workers 8
+          fi
 
       - name: Show result
-        run: ls -la public/audio && du -sh public/audio
+        if: always()
+        run: |
+          count=$(ls public/audio/*.mp3 2>/dev/null | wc -l)
+          echo "mp3 files: $count"
+          du -sh public/audio || true
 
       - name: Commit audio
+        if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -55,6 +68,5 @@ jobs:
             echo "no changes"
           else
             git commit -m "chore(audio): regenerate host voice clips"
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
