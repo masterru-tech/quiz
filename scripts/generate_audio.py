@@ -65,7 +65,7 @@ def normalize(src: str, dst: str) -> None:
         shutil.copyfile(src, dst)
 
 
-async def synth_one(key: str, text: str, tmpdir: str, force: bool) -> tuple[str, str]:
+async def synth_one(key: str, text: str, tmpdir: str, force: bool, attempts: int = 4) -> tuple[str, str]:
     """Возвращает (key, 'ok'|'skip'|'fail: причина')."""
     import edge_tts
 
@@ -74,9 +74,9 @@ async def synth_one(key: str, text: str, tmpdir: str, force: bool) -> tuple[str,
         return key, 'skip'
     raw = os.path.join(tmpdir, f'{key}.raw.mp3')
     last = None
-    for attempt in range(3):
+    for attempt in range(attempts):
         try:
-            # Каждая попытка — новое соединение; при 403/таймауте пробуем снова
+            # Новое соединение на каждую попытку; сервис иногда рвёт связь (1006)
             comm = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
             await asyncio.wait_for(comm.save(raw), timeout=30)
             if os.path.exists(raw) and os.path.getsize(raw) > 1000:
@@ -85,7 +85,8 @@ async def synth_one(key: str, text: str, tmpdir: str, force: bool) -> tuple[str,
                     return key, 'ok'
         except Exception as exc:  # noqa: BLE001
             last = exc
-            await asyncio.sleep(1.0 + attempt * 2.0)
+            # экспоненциальная пауза: сервис ограничивает частоту запросов
+            await asyncio.sleep(min(12.0, 1.5 * (2 ** attempt)))
     return key, f'fail: {last}'
 
 
@@ -109,6 +110,17 @@ async def main(force: bool, workers: int) -> int:
 
     await asyncio.gather(*(guarded(k, v) for k, v in lines.items()))
 
+    # Повторная волна для тех, что не получились с первого раза (сервис лимитирует)
+    failed_now = [k for k, st in results if st.startswith('fail')]
+    if failed_now:
+        print(f'\nповторная попытка для {len(failed_now)} реплик…', flush=True)
+        results = [(k, st) for k, st in results if not st.startswith('fail')]
+        for k in failed_now:
+            await asyncio.sleep(2.0)
+            res = await synth_one(k, lines[k], tmpdir, force, attempts=5)
+            results.append(res)
+            print(f'{res[1]:<6} {k}', flush=True)
+
     ok = sum(1 for _, s in results if s == 'ok')
     skipped = sum(1 for _, s in results if s == 'skip')
     failed = [(k, s) for k, s in results if s.startswith('fail')]
@@ -121,7 +133,7 @@ async def main(force: bool, workers: int) -> int:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--force', action='store_true', help='перегенерировать все файлы')
-    parser.add_argument('--workers', type=int, default=8, help='число параллельных запросов')
+    parser.add_argument('--workers', type=int, default=3, help='число параллельных запросов')
     args = parser.parse_args()
     try:
         sys.exit(asyncio.run(main(args.force, args.workers)))

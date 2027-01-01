@@ -50,9 +50,9 @@ jobs:
         timeout-minutes: 10
         run: |
           if [ "${{ inputs.force }}" = "true" ]; then
-            python3 scripts/generate_audio.py --force --workers 8
+            python3 scripts/generate_audio.py --force --workers 3
           else
-            python3 scripts/generate_audio.py --workers 8
+            python3 scripts/generate_audio.py --workers 3
           fi
 
       - name: Show result
@@ -63,7 +63,7 @@ jobs:
           du -sh public/audio || true
 
       - name: Commit audio
-        if: success()
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
