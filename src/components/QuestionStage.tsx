@@ -55,23 +55,25 @@ export default function QuestionStage({
   useEffect(() => {
     if (reveal || !running) return
     const id = window.setInterval(() => {
-      setSecondsLeft((s) => {
-        if (s <= 1) {
-          window.clearInterval(id)
-          setRunning(false)
-          if (!timedRef.current) {
-            timedRef.current = true
-            sfx.timeout()
-          }
-          return 0
-        }
-        if (s <= 5) sfx.tickUrgent()
-        else sfx.tick()
-        return s - 1
-      })
+      setSecondsLeft((s) => Math.max(0, s - 1))
     }, 1000)
     return () => window.clearInterval(id)
   }, [reveal, running, timerKey])
+
+  // Звуковые тики и сигнал «время вышло» — вне обновления состояния
+  useEffect(() => {
+    if (reveal || !running) return
+    if (secondsLeft === 0) {
+      setRunning(false)
+      if (!timedRef.current) {
+        timedRef.current = true
+        sfx.timeout()
+      }
+      return
+    }
+    if (secondsLeft <= 5) sfx.tickUrgent()
+    else if (secondsLeft < TIMER_SECONDS) sfx.tick()
+  }, [secondsLeft, reveal, running])
 
   useEffect(() => {
     if (isInput && inputRef.current) inputRef.current.focus()

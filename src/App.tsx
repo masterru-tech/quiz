@@ -511,7 +511,7 @@ export default function App() {
           <section className="order-1 flex min-h-0 flex-col lg:order-2">
             {state.phase === 'board' && <Board state={state} onOpen={openCell} />}
 
-            {isQuestion && current && question && active && (
+            {isQuestion && current && question && active && !(cellKind === 'double' && !current.multiplier) && (
               <QuestionStage
                 state={state}
                 current={current}
