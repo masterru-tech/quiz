@@ -101,10 +101,23 @@ def load_lines() -> dict[str, str]:
     return lines
 
 
+def is_done(key: str) -> bool:
+    path = os.path.join(OUTDIR, f'{key}.mp3')
+    return os.path.exists(path) and os.path.getsize(path) > 1000
+
+
 async def main(force: bool, workers: int, limit: int = 0) -> int:
-    lines = load_lines()
+    all_lines = load_lines()
+    if force:
+        lines = all_lines
+    else:
+        lines = {k: v for k, v in all_lines.items() if not is_done(k)}
+        already = len(all_lines) - len(lines)
+        if already:
+            print(f'уже готово: {already}, осталось: {len(lines)}', flush=True)
     if limit > 0:
-        # Обрабатываем только часть реплик за запуск: остальные подхватит следующий проход.
+        # За один запуск обрабатываем только часть оставшихся реплик:
+        # остальные подхватит следующий проход.
         lines = dict(list(lines.items())[:limit])
     os.makedirs(OUTDIR, exist_ok=True)
     os.makedirs(os.path.join(OUTDIR, 'q'), exist_ok=True)

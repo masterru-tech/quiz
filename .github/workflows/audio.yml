@@ -64,9 +64,9 @@ jobs:
           FORCE=""
           if [ "${{ inputs.force }}" = "true" ]; then FORCE="--force"; fi
 
-          for pass in 1 2 3 4 5 6; do
+          for pass in 1 2 3 4 5 6 7 8; do
             set +e
-            python3 scripts/generate_audio.py $FORCE --workers 2 --limit 16
+            python3 scripts/generate_audio.py $FORCE --workers 2 --limit 12
             code=$?
             set -e
             git add public/audio scripts/question_lines.json
@@ -81,6 +81,7 @@ jobs:
               echo "all clips generated on pass ${pass}"
               break
             fi
+            git reset --hard HEAD >/dev/null 2>&1 || true
             sleep 5
           done
 
