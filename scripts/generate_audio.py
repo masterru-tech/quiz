@@ -55,7 +55,13 @@ async def main(force=False):
             print(f'skip {key}')
             continue
         raw = os.path.join(tmpdir, f'{key}.raw.mp3')
-        await synth(text, raw)
+        try:
+            await synth(text, raw)
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc).replace('\n', ' ')[:600]
+            print(f'::error title=tts-{key}::{msg}')
+            print(f'FAIL {key}: {msg}')
+            continue
         normalize(raw, final)
         done += 1
         print(f'ok   {key} ({os.path.getsize(final)} bytes)')
