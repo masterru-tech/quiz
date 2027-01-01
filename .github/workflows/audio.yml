@@ -27,7 +27,7 @@ concurrency:
 jobs:
   audio:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,7 +54,7 @@ jobs:
           npm run questions
 
       - name: Generate clips
-        timeout-minutes: 20
+        timeout-minutes: 32
         run: |
           if [ "${{ inputs.force }}" = "true" ]; then
             python3 scripts/generate_audio.py --force --workers 3
