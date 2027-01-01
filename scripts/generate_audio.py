@@ -15,6 +15,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,11 +32,21 @@ PITCH = '+0Hz'
 # Имена файлов должны совпадать с VoiceKey в src/audio/voice.ts
 NAME_RE = re.compile(r'^[a-z0-9_]+$')
 
+# ffmpeg может отсутствовать на раннере — тогда просто кладём исходный mp3
+FFMPEG = shutil.which('ffmpeg')
+
 
 def normalize(src: str, dst: str) -> None:
-    """Только нормализация громкости (loudnorm): без эквалайзеров, баса и реверба."""
+    """Только нормализация громкости (loudnorm): без эквалайзеров, баса и реверба.
+
+    Если ffmpeg недоступен, файл просто копируется: edge-tts уже отдаёт
+    ровный по громкости mp3 (44.1 кГц, моно).
+    """
+    if not FFMPEG:
+        shutil.copyfile(src, dst)
+        return
     cmd = [
-        'ffmpeg', '-y', '-loglevel', 'error', '-i', src,
+        FFMPEG, '-y', '-loglevel', 'error', '-i', src,
         '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11',
         '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '96k', dst,
     ]
@@ -44,12 +55,14 @@ def normalize(src: str, dst: str) -> None:
         return
     msg = (res.stderr or '').strip().replace('\n', ' ')[:300]
     print(f'::warning title=loudnorm fallback::{msg}')
-    # Фолбэк: без loudnorm — голосовой движок уже отдаёт нормализованный звук
-    subprocess.run(
-        ['ffmpeg', '-y', '-loglevel', 'error', '-i', src,
+    # Фолбэк: без loudnorm
+    res2 = subprocess.run(
+        [FFMPEG, '-y', '-loglevel', 'error', '-i', src,
          '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '96k', dst],
-        check=True,
+        capture_output=True, text=True,
     )
+    if res2.returncode != 0 or not os.path.exists(dst) or os.path.getsize(dst) < 1000:
+        shutil.copyfile(src, dst)
 
 
 async def synth_one(key: str, text: str, tmpdir: str, force: bool) -> tuple[str, str]:
@@ -63,15 +76,16 @@ async def synth_one(key: str, text: str, tmpdir: str, force: bool) -> tuple[str,
     last = None
     for attempt in range(3):
         try:
+            # Каждая попытка — новое соединение; при 403/таймауте пробуем снова
             comm = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
-            await asyncio.wait_for(comm.save(raw), timeout=40)
+            await asyncio.wait_for(comm.save(raw), timeout=30)
             if os.path.exists(raw) and os.path.getsize(raw) > 1000:
                 normalize(raw, final)
                 if os.path.getsize(final) > 1000:
                     return key, 'ok'
         except Exception as exc:  # noqa: BLE001
             last = exc
-            await asyncio.sleep(1.5 + attempt * 1.5)
+            await asyncio.sleep(1.0 + attempt * 2.0)
     return key, f'fail: {last}'
 
 
