@@ -67,6 +67,9 @@ export type VoiceKey =
 const BASE = import.meta.env.BASE_URL || '/'
 const audioUrl = (key: VoiceKey): string => `${BASE}audio/${key}.mp3${VOICE_VERSION}`
 
+/** Адрес озвучки конкретного вопроса (генерируется из текста вопроса). */
+export const questionAudioUrl = (id: string): string => `${BASE}audio/q/${id}.mp3${VOICE_VERSION}`
+
 let current: HTMLAudioElement | null = null
 let speaking = false
 let onStateChange: ((speaking: boolean) => void) | null = null
@@ -233,6 +236,32 @@ export function playVoice(key: VoiceKey, opts: PlayOptions = {}): boolean {
       finish()
     }
   })
+  return true
+}
+
+/** Озвучивает текст вопроса голосом ведущего (файл public/audio/q/<id>.mp3). */
+export function playQuestionVoice(questionId: string, opts: PlayOptions = {}): boolean {
+  if (!voiceEnabled) {
+    opts.onEnd?.()
+    return false
+  }
+  const { interrupt = true, onEnd } = opts
+  if (interrupt) stopVoice()
+  const el = new Audio(questionAudioUrl(questionId))
+  el.playbackRate = 1.0
+  el.volume = volume
+  current = el
+  const finish = () => {
+    if (current === el) {
+      setSpeaking(false)
+      current = null
+    }
+    onEnd?.()
+  }
+  el.onplaying = () => setSpeaking(true)
+  el.onended = finish
+  el.onerror = finish
+  el.play().catch(finish)
   return true
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CurrentCell, GameState, Player, Question } from '../types'
 import { sfx } from '../audio/sfx'
-import { playVoice } from '../audio/voice'
+import { playQuestionVoice, playVoice } from '../audio/voice'
 import { Host, useSpeaking } from '../ui/Ornaments'
 import { columnMeta } from '../content'
 
@@ -45,17 +45,49 @@ export default function QuestionStage({
   const options = question.kind === 'choice' ? question.options : []
   const col = columnMeta(question.column)
 
-  // Сброс таймера при смене ячейки
+  // Смена ячейки: таймер встаёт на паузу до окончания озвучки вопроса
   useEffect(() => {
     setSecondsLeft(TIMER_SECONDS)
-    setRunning(true)
     timedRef.current = false
-    // Ведущий объявляет 15 секунд на раздумье в колонке «Да или Нет»
-    if (question.column === 'facts') {
-      const t = window.setTimeout(() => playVoice('timer15'), 600)
-      return () => window.clearTimeout(t)
+    setRunning(false)
+
+    // Ведущий читает текст вопроса, затем (для колонки «Да или Нет») объявляет 15 секунд
+    let startTimer: number | undefined
+    let sayTimer: number | undefined
+    let guard: number | undefined
+    let begun = false
+    const begin = () => {
+      if (begun) return
+      begun = true
+      if (guard) window.clearTimeout(guard)
+      startTimer = window.setTimeout(() => setRunning(true), 150)
     }
-  }, [timerKey, question.column])
+    // Страховка: если озвучка недоступна или зависла, таймер всё равно запустится
+    guard = window.setTimeout(begin, 12000)
+    const started = playQuestionVoice(question.id, {
+      onEnd: () => {
+        if (question.column === 'facts') {
+          sayTimer = window.setTimeout(() => {
+            playVoice('timer15', { onEnd: begin })
+          }, 250)
+        } else {
+          begin()
+        }
+      },
+    })
+    if (!started) {
+      if (question.column === 'facts') {
+        sayTimer = window.setTimeout(() => playVoice('timer15', { onEnd: begin }), 250)
+      } else {
+        begin()
+      }
+    }
+    return () => {
+      if (startTimer) window.clearTimeout(startTimer)
+      if (sayTimer) window.clearTimeout(sayTimer)
+      if (guard) window.clearTimeout(guard)
+    }
+  }, [timerKey, question.id, question.column])
 
   useEffect(() => {
     if (reveal || !running) return
