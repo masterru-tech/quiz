@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BackgroundOrnaments, Host, LightMotes, useSpeaking } from '../ui/Ornaments'
+import { BackgroundOrnaments, Host, LightMotes, preloadHostFrames, useSpeaking } from '../ui/Ornaments'
 import { playVoice, stopVoice } from '../audio/voice'
 import { sfx, unlockAudio } from '../audio/sfx'
 import { uid } from '../game/engine'
@@ -35,6 +35,7 @@ export default function SetupScreen({ onStart }: { onStart: (players: Player[]) 
   const filled = useMemo(() => rows.filter((r) => r.name.trim().length > 0), [rows])
 
   useEffect(() => {
+    preloadHostFrames()
     const t = window.setTimeout(() => {
       if (!started.current) {
         started.current = true

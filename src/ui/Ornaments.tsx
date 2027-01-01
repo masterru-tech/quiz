@@ -98,16 +98,16 @@ export function Host({ speaking, size = 'lg' }: { speaking: boolean; size?: 'sm'
         }`}
       >
         <img
-          src={`${base}img/host.png`}
+          src={`${base}img/host.jpg`}
           alt="Ведущий"
-          className="absolute inset-0 h-full w-full object-cover object-[50%_18%] transition-opacity duration-100"
+          className="absolute inset-0 h-full w-full object-cover object-[52%_12%] transition-opacity duration-100"
           style={{ opacity: speaking ? 0 : 1 }}
           draggable={false}
         />
         <img
-          src={`${base}img/host-talk.png`}
+          src={`${base}img/host-talk.jpg`}
           alt="Ведущий говорит"
-          className="absolute inset-0 h-full w-full object-cover object-[50%_18%] transition-opacity duration-100"
+          className="absolute inset-0 h-full w-full object-cover object-[52%_12%] transition-opacity duration-100"
           style={{ opacity: speaking ? 1 : 0 }}
           draggable={false}
         />
@@ -130,6 +130,16 @@ export function Host({ speaking, size = 'lg' }: { speaking: boolean; size?: 'sm'
       </div>
     </div>
   )
+}
+
+/** Предзагрузка обоих кадров ведущего, чтобы анимация рта не мигала. */
+export function preloadHostFrames(): void {
+  if (typeof window === 'undefined' || typeof window.Image !== 'function') return
+  const base = import.meta.env.BASE_URL || '/'
+  for (const name of ['host.jpg', 'host-talk.jpg']) {
+    const img = new window.Image()
+    img.src = `${base}img/${name}`
+  }
 }
 
 /** Хук: следит, говорит ли ведущий (для анимации). */

@@ -33,6 +33,9 @@ jobs:
       - name: Render smoke test
         run: npm run smoke
 
+      - name: Interactive UI test (jsdom)
+        run: npm run test:ui
+
       - name: Build for GitHub Pages
         env:
           VITE_BASE: /${{ github.event.repository.name }}/

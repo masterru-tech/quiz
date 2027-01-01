@@ -20,7 +20,7 @@ import DoubleChoice from './components/DoubleChoice'
 import ChaosStage from './components/ChaosStage'
 import MysteryStage from './components/MysteryStage'
 import FinalScreen from './components/FinalScreen'
-import { BackgroundOrnaments, Host, LightMotes, useSpeaking } from './ui/Ornaments'
+import { BackgroundOrnaments, Host, LightMotes, preloadHostFrames, useSpeaking } from './ui/Ornaments'
 import { playVoice, stopVoice } from './audio/voice'
 import { isMuted, setMuted, sfx, unlockAudio } from './audio/sfx'
 
@@ -50,6 +50,7 @@ export default function App() {
 
   useEffect(() => {
     setMutedState(isMuted())
+    preloadHostFrames()
   }, [])
 
   const showToast = useCallback((msg: string) => {
@@ -233,8 +234,8 @@ export default function App() {
       if (!state || !state.current) return
       if (scoringRef.current) return
       scoringRef.current = true
+
       const cur = state.current
-      const player = state.players[state.turn]
       const mult = cur.kind === 'double' && cur.multiplier === 2 ? 2 : 1
       let delta = 0
       if (cur.kind === 'double') {
@@ -242,47 +243,56 @@ export default function App() {
       } else {
         delta = correct ? cur.value : 0
       }
-      let next = applyDeltas(state, delta ? [{ id: player.id, delta }] : [])
-      const colLabel = (cur.column as string) === 'mystery' ? 'Бонусная ячейка' : (COLUMN_LABEL[cur.column as string] ?? '')
-      next = {
-        ...next,
-        current: { ...cur, correct },
-        log: [
-          ...next.log,
-          {
-            id: uid('log'),
-            round: Object.keys(next.used).length,
-            playerId: player.id,
-            playerName: player.name,
-            cell: (cur.column as string) === 'mystery' ? 'НЕ ОТКРЫВАТЬ!' : `${cur.value}`,
-            columnLabel: colLabel,
-            delta,
-            detail: correct ? 'верный ответ' : 'неверный ответ',
-          },
-        ],
-      }
+
       if (correct) sfx.correct()
       else sfx.wrong()
       setScored(true)
       playVoice(correct ? 'correct' : 'wrong')
       window.setTimeout(() => playVoice(delta > 0 ? 'plus' : 'zero', { interrupt: false }), 1200)
 
-      // Передаём ход после небольшой паузы
+      // Очки меняются сразу после нажатия кнопки
+      setState((prev) => {
+        if (!prev || !prev.current) return prev
+        const p = prev.players[prev.turn]
+        const scoredState = applyDeltas(prev, delta ? [{ id: p.id, delta }] : [])
+        const colLabel =
+          (cur.column as string) === 'mystery'
+            ? 'Бонусная ячейка'
+            : (COLUMN_LABEL[cur.column as string] ?? '')
+        return {
+          ...scoredState,
+          current: { ...cur, correct },
+          log: [
+            ...scoredState.log,
+            {
+              id: uid('log'),
+              round: Object.keys(scoredState.used).length,
+              playerId: p.id,
+              playerName: p.name,
+              cell: (cur.column as string) === 'mystery' ? 'НЕ ОТКРЫВАТЬ!' : `${cur.value}`,
+              columnLabel: colLabel,
+              delta,
+              detail: correct ? 'верный ответ' : 'неверный ответ',
+            },
+          ],
+        }
+      })
+
+      // ...а ход передаётся следующему игроку после короткой паузы
       window.setTimeout(() => {
-        const advanced = advanceTurn(next)
-        if (allCellsUsed(advanced)) {
-          scoringRef.current = false
-          setState({ ...advanced, phase: 'final' })
-          return
-        }
+        setState((prev) => {
+          if (!prev) return prev
+          const advanced = advanceTurn(prev)
+          if (allCellsUsed(advanced)) {
+            return { ...advanced, phase: 'final' }
+          }
+          return advanced
+        })
         scoringRef.current = false
-        setState(advanced)
         setScored(false)
-        if (advanced.phase === 'board') {
-          window.setTimeout(() => playVoice('next'), 200)
-          window.setTimeout(() => playVoice('turn'), 2200)
-        }
-      }, 2600)
+        window.setTimeout(() => playVoice('next'), 200)
+        window.setTimeout(() => playVoice('turn'), 2200)
+      }, 1900)
     },
     [state],
   )

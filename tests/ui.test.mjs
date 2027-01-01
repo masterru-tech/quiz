@@ -1,0 +1,208 @@
+/**
+ * Интерактивный тест интерфейса: монтирует настоящее приложение в jsdom
+ * и проходит сценарий «ввод имён → старт → открытие ячейки → ответ → очки».
+ * Запуск: npm run test:ui (сначала собирает SSR-бандл приложения).
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { JSDOM } from 'jsdom'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const root = join(here, '..')
+
+function setupDom() {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: 'http://localhost/quiz/',
+    pretendToBeVisual: true,
+  })
+  const { window } = dom
+  globalThis.window = window
+  globalThis.document = window.document
+  Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true })
+  globalThis.localStorage = window.localStorage
+  globalThis.HTMLElement = window.HTMLElement
+  globalThis.Node = window.Node
+  globalThis.MouseEvent = window.MouseEvent
+  globalThis.Event = window.Event
+  globalThis.getComputedStyle = window.getComputedStyle.bind(window)
+  globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0)
+  globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+  // Заглушки медиа-API
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.playbackRate = 1
+      this.volume = 1
+      this.currentTime = 0
+    }
+    play() {
+      setTimeout(() => this.onended?.(), 0)
+      return Promise.resolve()
+    }
+    pause() {}
+  }
+  window.Audio = FakeAudio
+  globalThis.Audio = FakeAudio
+  window.AudioContext = class {
+    constructor() {
+      this.currentTime = 0
+      this.sampleRate = 44100
+      this.state = 'running'
+      this.destination = {}
+    }
+    createGain() {
+      return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }
+    }
+    createOscillator() {
+      return {
+        type: 'sine',
+        frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        connect() {},
+        start() {},
+        stop() {},
+      }
+    }
+    createBuffer() {
+      return { getChannelData: () => new Float32Array(16) }
+    }
+    createBufferSource() {
+      return { buffer: null, connect() {}, start() {} }
+    }
+    createBiquadFilter() {
+      return { type: 'highpass', frequency: { value: 0 }, connect() {} }
+    }
+    resume() {
+      return Promise.resolve()
+    }
+  }
+  globalThis.AudioContext = window.AudioContext
+  window.speechSynthesis = { getVoices: () => [], cancel() {}, speak() {}, speaking: false }
+  globalThis.speechSynthesis = window.speechSynthesis
+  window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+  window.Image = class {
+    constructor() {
+      this.src = ''
+      this.width = 0
+      this.height = 0
+    }
+  }
+  globalThis.Image = window.Image
+  return dom
+}
+
+const dom = setupDom()
+const { mount } = await import('../dist-ui/uiTestEntry.js')
+const { act } = await import('react')
+
+const tick = async (ms = 30) => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, ms))
+  })
+}
+
+const text = () => document.body.textContent ?? ''
+const buttons = () => [...document.querySelectorAll('button')]
+const byText = (re) => buttons().find((b) => re.test(b.textContent ?? ''))
+
+test('сценарий: старт → поле 50 ячеек → вопрос → показ ответа → начисление очков', async () => {
+  const container = document.getElementById('root')
+  let rootHandle
+  await act(async () => {
+    rootHandle = mount(container)
+  })
+  await tick(60)
+
+  // 1. Стартовый экран: 6 полей по умолчанию
+  let inputs = [...document.querySelectorAll('input')]
+  assert.equal(inputs.length, 6, 'по умолчанию должно быть 6 полей игроков')
+  assert.match(text(), /Начать игру/)
+
+  // 2. Добавляем и удаляем игрока
+  await act(async () => {
+    byText(/Добавить игрока/).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick()
+  assert.equal(document.querySelectorAll('input').length, 7, 'после «Добавить игрока» должно быть 7 полей')
+
+  await act(async () => {
+    const del = byText(/Удалить/)
+    del.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick()
+  assert.equal(document.querySelectorAll('input').length, 6, 'после «Удалить» снова 6 полей')
+
+  // 3. Вводим имена и стартуем
+  const names = ['Мама', 'Папа', 'Аня', 'Миша', 'Бабушка', 'Дедушка']
+  inputs = [...document.querySelectorAll('input')]
+  for (let i = 0; i < names.length; i++) {
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
+      setter.call(inputs[i], names[i])
+      inputs[i].dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+  }
+  await tick()
+
+  await act(async () => {
+    byText(/Начать игру/).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(80)
+
+  // 4. Поле: 50 ячеек, 6 колонок, «НЕ ОТКРЫВАТЬ!»
+  assert.match(text(), /Необычные факты/)
+  assert.match(text(), /Колесо хаоса/)
+  assert.match(text(), /НЕ ОТКРЫВАТЬ!/)
+  const cells = [...document.querySelectorAll('button.cell-btn')]
+  assert.equal(cells.length, 50, `на поле должно быть 50 ячеек, найдено ${cells.length}`)
+
+  // 5. Открываем ячейку «Необычные факты 100» (choice-вопрос)
+  const fact100 = cells.find((c) => c.textContent.includes('100') && c.closest('div'))
+  await act(async () => {
+    fact100.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(80)
+
+  // Вопрос показан, кнопок начисления очков ещё нет
+  assert.match(text(), /Правда ли|Верно ли|осьминог|кошки|арбуз/i)
+  assert.equal(byText(/Засчитать/), undefined, 'до показа правильного ответа кнопки начисления не должно быть')
+
+  // 6. Отвечаем «Да»
+  const yes = byText(/^\s*Да\s*$/)
+  assert.ok(yes, 'должна быть кнопка «Да»')
+  await act(async () => {
+    yes.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(80)
+
+  // Показан правильный ответ и кнопки начисления
+  assert.match(text(), /Правильный ответ/)
+  const plus = byText(/Засчитать/)
+  const minus = byText(/Неверно/)
+  assert.ok(plus, 'должна быть кнопка «Засчитать»')
+  assert.ok(minus, 'должна быть кнопка «Неверно»')
+  assert.match(plus.textContent, /\+100/)
+
+  // 7. Засчитываем: очки применяются сразу, ход передаётся через ~2.6 c
+  await act(async () => {
+    plus.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(120)
+  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v3') ?? '{}')
+  assert.equal(stored.state.players[0].score, 100, 'очки должны начислиться сразу после «Засчитать»')
+
+  // ждём передачу хода
+  await tick(2300)
+  stored = JSON.parse(localStorage.getItem('familyquiz.state.v3') ?? '{}')
+  assert.ok(stored.state, 'состояние должно сохраняться в localStorage')
+  assert.equal(stored.state.players[0].score, 100, 'первому игроку должно начислиться 100 очков')
+  assert.equal(stored.state.turn, 1, 'ход должен перейти второму игроку')
+  assert.equal(stored.state.phase, 'board', 'после передачи хода снова открывается поле')
+
+  await act(async () => {
+    rootHandle.unmount()
+  })
+})
