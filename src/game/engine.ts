@@ -1,0 +1,339 @@
+import type { ChaosId, ChaosOutcome, GameState, Player } from '../types'
+import { ALL_CELL_IDS, MYSTERY_CELLS } from '../content'
+
+export const STORAGE_VERSION = 3
+
+export function uid(prefix = 'p'): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+/** Нормализация ответа: регистр, «ё», знаки препинания. */
+export function normalizeAnswer(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^a-zа-я0-9\s-]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Совпадение введённого ответа с одним из допустимых. */
+export function answerMatches(typed: string, answers: string[]): boolean {
+  const t = normalizeAnswer(typed)
+  if (!t) return false
+  return answers.some((a) => {
+    const n = normalizeAnswer(a)
+    if (!n) return false
+    return t === n || t.includes(n) || n.includes(t)
+  })
+}
+
+export function createInitialState(players: Player[]): GameState {
+  return {
+    version: STORAGE_VERSION,
+    phase: 'board',
+    players,
+    turn: 0,
+    direction: 1,
+    used: {},
+    openedBy: {},
+    current: null,
+    log: [],
+    createdAt: Date.now(),
+    mysteryPlus: MYSTERY_CELLS[Math.random() < 0.5 ? 0 : 1].id,
+  }
+}
+
+export function activePlayer(state: GameState): Player | undefined {
+  return state.players[state.turn]
+}
+
+export function alivePlayers(state: GameState): Player[] {
+  return state.players.filter((p) => !p.eliminated)
+}
+
+/** Следующий индекс с учётом направления хода и выбывших игроков. */
+export function nextIndex(state: GameState, from = state.turn, dir: 1 | -1 = state.direction): number {
+  const n = state.players.length
+  if (n <= 1) return 0
+  let i = from
+  for (let step = 0; step < n; step++) {
+    i = (i + dir + n) % n
+    if (!state.players[i].eliminated) return i
+  }
+  return from
+}
+
+/** Передача хода. Если играть больше некому — финал. */
+export function advanceTurn(state: GameState, dir: 1 | -1 = state.direction): GameState {
+  if (alivePlayers(state).length <= 1) {
+    return { ...state, phase: 'final', current: null }
+  }
+  return { ...state, turn: nextIndex(state, state.turn, dir), current: null, phase: 'board' }
+}
+
+export function allCellsUsed(state: GameState): boolean {
+  return ALL_CELL_IDS.every((id) => state.used[id])
+}
+
+/** Исключение игрока из игры: ход передаётся корректно, механики пересчитываются. */
+export function removePlayerFromState(state: GameState, playerId: string): GameState {
+  const idx = state.players.findIndex((p) => p.id === playerId)
+  if (idx < 0) return state
+  const players = state.players.filter((p) => p.id !== playerId)
+  if (players.length < 2) return state
+
+  const n = players.length
+  let turn = state.turn
+  if (idx < state.turn) {
+    turn -= 1
+  } else if (idx === state.turn) {
+    // Активный игрок выбыл: ход получает следующий по направлению
+    turn = Math.min(state.turn, n - 1) === state.turn ? state.turn % n : state.turn
+    let guard = 0
+    while (players[turn % n].eliminated && guard < n) {
+      turn = (turn + state.direction + n) % n
+      guard++
+    }
+  }
+  turn = ((turn % n) + n) % n
+  if (players[turn].eliminated) {
+    const alive = players.findIndex((p) => !p.eliminated)
+    turn = alive >= 0 ? alive : 0
+  }
+  return { ...state, players, turn }
+}
+
+export type ScoreDelta = { id: string; delta: number }
+
+/** Применяет изменения балансов. */
+export function applyDeltas(state: GameState, deltas: ScoreDelta[]): GameState {
+  const map = new Map<string, number>()
+  for (const d of deltas) map.set(d.id, (map.get(d.id) ?? 0) + d.delta)
+  const players = state.players.map((p) => {
+    const d = map.get(p.id) ?? 0
+    return d ? { ...p, score: p.score + d } : p
+  })
+  return { ...state, players }
+}
+
+/** Закрывает ячейку поля. */
+export function markCellUsed(state: GameState, cellId: string, playerId: string): GameState {
+  return {
+    ...state,
+    used: { ...state.used, [cellId]: true },
+    openedBy: { ...state.openedBy, [cellId]: playerId },
+  }
+}
+
+export function roundNumber(state: GameState): number {
+  return Object.keys(state.used).length
+}
+
+/** Самый бедный из остальных игроков (для «Налога на роскошь»). */
+export function poorestOther(state: GameState, exceptId: string): Player | undefined {
+  const others = state.players.filter((p) => p.id !== exceptId && !p.eliminated)
+  if (!others.length) return undefined
+  return others.reduce((a, b) => (b.score < a.score ? b : a))
+}
+
+/** Текущий лидер (для «Рулетки судьбы»). */
+export function leaderOf(state: GameState): Player | undefined {
+  const alive = alivePlayers(state)
+  if (!alive.length) return undefined
+  return alive.reduce((a, b) => (b.score > a.score ? b : a))
+}
+
+export type ChaosResult = {
+  outcome: ChaosOutcome
+  deltas: ScoreDelta[]
+  /** Меняет ли событие направление хода. */
+  reverse?: boolean
+}
+
+/**
+ * Расчёт исхода события «Колеса хаоса».
+ * Все суммы — по правилам из ТЗ.
+ */
+export function resolveChaos(
+  state: GameState,
+  chaos: ChaosId,
+  actorId: string,
+  opts: { coinPick?: 'heads' | 'tails'; boxIndex?: number; targetId?: string } = {},
+): ChaosResult {
+  const actor = state.players.find((p) => p.id === actorId)
+  if (!actor) throw new Error('Нет активного игрока')
+  const others = state.players.filter((p) => p.id !== actorId && !p.eliminated)
+
+  switch (chaos) {
+    case 'coin': {
+      const side: 'heads' | 'tails' = Math.random() < 0.5 ? 'heads' : 'tails'
+      const win = opts.coinPick === side
+      const sideLabel = side === 'heads' ? 'Орёл' : 'Решка'
+      return {
+        outcome: {
+          text: win ? 'Монетка на твоей стороне!' : 'Монетка не угадана',
+          delta: win ? 200 : 0,
+          detail: `Выпало: ${sideLabel}. ${win ? 'Плюс 200 очков!' : 'Очков нет.'}`,
+          boxIndex: side === 'heads' ? 0 : 1,
+        },
+        deltas: win ? [{ id: actorId, delta: 200 }] : [],
+      }
+    }
+    case 'tax': {
+      if (actor.score > 1000) {
+        const poor = poorestOther(state, actorId)
+        if (!poor) {
+          return {
+            outcome: { text: 'Налог на роскошь', delta: 200, detail: 'Соперников нет, поэтому ты получаешь 200 очков из банка.' },
+            deltas: [{ id: actorId, delta: 200 }],
+          }
+        }
+        return {
+          outcome: {
+            text: 'Налог на роскошь',
+            delta: -200,
+            others: [{ id: poor.id, delta: 200 }],
+            detail: `Баланс больше 1000: 200 очков уходят самому бедному игроку — ${poor.name}.`,
+          },
+          deltas: [
+            { id: actorId, delta: -200 },
+            { id: poor.id, delta: 200 },
+          ],
+        }
+      }
+      return {
+        outcome: {
+          text: 'Налог на роскошь',
+          delta: 200,
+          detail: 'Баланс меньше 1000: банк начисляет тебе 200 очков!',
+        },
+        deltas: [{ id: actorId, delta: 200 }],
+      }
+    }
+    case 'reverse': {
+      return {
+        outcome: {
+          text: 'Реверс хода',
+          delta: 150,
+          detail: 'Направление очереди развернулось: следующий ход — у соседа слева. Тебе плюс 150 очков!',
+        },
+        deltas: [{ id: actorId, delta: 150 }],
+        reverse: true,
+      }
+    }
+    case 'hand': {
+      const target = state.players.find((p) => p.id === opts.targetId && p.id !== actorId)
+      if (!target) throw new Error('Не выбран соперник')
+      const take = Math.max(0, Math.min(200, target.score))
+      return {
+        outcome: {
+          text: `Рука из кустов: ${target.name}`,
+          delta: take,
+          others: [{ id: target.id, delta: -take }],
+          detail:
+            take >= 200
+              ? `Ты забираешь 200 очков у игрока ${target.name}!`
+              : `У ${target.name} нашлось только ${take} очков — забираешь всё!`,
+        },
+        deltas: [
+          { id: actorId, delta: take },
+          { id: target.id, delta: -take },
+        ],
+      }
+    }
+    case 'boxes': {
+      const idx = opts.boxIndex === 1 ? 1 : 0
+      const gain = idx === 0 ? 500 : -250
+      return {
+        outcome: {
+          text: idx === 0 ? 'Шкатулка с золотом!' : 'Шкатулка с штрафом',
+          delta: gain,
+          detail: idx === 0 ? 'Внутри было плюс 500 очков!' : 'Внутри был минус 250 очков.',
+          boxIndex: idx,
+        },
+        deltas: [{ id: actorId, delta: gain }],
+      }
+    }
+    case 'heist': {
+      const deltas: ScoreDelta[] = [{ id: actorId, delta: 0 }]
+      const othersDelta: { id: string; delta: number }[] = []
+      let fund = 0
+      for (const p of others) {
+        const take = Math.max(0, Math.min(100, p.score))
+        if (take > 0) {
+          fund += take
+          othersDelta.push({ id: p.id, delta: -take })
+          deltas.push({ id: p.id, delta: -take })
+        }
+      }
+      deltas[0] = { id: actorId, delta: fund }
+      return {
+        outcome: {
+          text: 'Ограбление века',
+          delta: fund,
+          others: othersDelta,
+          detail: `В общий призовой фонд ушло ${fund} очков — и все они достаются тебе!`,
+        },
+        deltas,
+      }
+    }
+    case 'roulette': {
+      const roll = Math.floor(Math.random() * 3)
+      if (roll === 0) {
+        return {
+          outcome: { text: 'Плюс 700 очков!', delta: 700, detail: 'Рулетка судьбы: +700 очков!', boxIndex: 0 },
+          deltas: [{ id: actorId, delta: 700 }],
+        }
+      }
+      if (roll === 1) {
+        return {
+          outcome: {
+            text: 'Обнуление',
+            delta: -actor.score,
+            detail: 'Рулетка судьбы: обнуление активного игрока до 0!',
+            zeroSelf: true,
+            boxIndex: 1,
+          },
+          deltas: [{ id: actorId, delta: -actor.score }],
+        }
+      }
+      const leader = leaderOf(state)
+      if (!leader || leader.id === actorId) {
+        return {
+          outcome: {
+            text: 'Ты и так лидер!',
+            delta: 0,
+            detail: 'Рулетка хотела поменять тебя с лидером, но лидер — это ты сам. Очки не меняются.',
+            boxIndex: 2,
+          },
+          deltas: [],
+        }
+      }
+      return {
+        outcome: {
+          text: `Обмен с ${leader.name}`,
+          delta: leader.score - actor.score,
+          others: [{ id: leader.id, delta: actor.score - leader.score }],
+          detail: `Рулетка судьбы: баллы ${actor.name} и лидера (${leader.name}) меняются местами!`,
+          swapWithLeader: true,
+          boxIndex: 2,
+        },
+        deltas: [
+          { id: actorId, delta: leader.score - actor.score },
+          { id: leader.id, delta: actor.score - leader.score },
+        ],
+      }
+    }
+    case 'allin': {
+      // Исход определяется заранее; выбор игрока обрабатывается отдельно
+      return { outcome: { text: 'Ва-банк судьбы', delta: 0, detail: '' }, deltas: [] }
+    }
+    default:
+      return { outcome: { text: '', delta: 0, detail: '' }, deltas: [] }
+  }
+}
+
+export function scoreBoard(state: GameState): Player[] {
+  return [...state.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'ru'))
+}

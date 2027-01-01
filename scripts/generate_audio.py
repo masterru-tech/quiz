@@ -25,8 +25,8 @@ async def synth(text, out_path):
     for attempt in range(4):
         try:
             comm = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
-            await comm.save(out_path)
-            if os.path.getsize(out_path) > 1000:
+            await asyncio.wait_for(comm.save(out_path), timeout=45)
+            if os.path.exists(out_path) and os.path.getsize(out_path) > 1000:
                 return
         except Exception as exc:  # noqa: BLE001
             last = exc
