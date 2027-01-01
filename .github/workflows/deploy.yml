@@ -46,6 +46,9 @@ jobs:
         id: base
         run: |
           NAME="${{ github.event.repository.name }}"
+          # Для репозитория familyquiz базовый путь — /familyquiz/ (совпадает
+          # с дефолтом в vite.config.ts). Для любого другого имени репозитория
+          # база вычисляется автоматически из его названия.
           BASE="${VITE_BASE:-/$NAME/}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           echo "Base path: $BASE"

@@ -38,6 +38,8 @@ export default function App() {
   const [confirmKick, setConfirmKick] = useState<Player | null>(null)
   const [scored, setScored] = useState(false)
   const scoringRef = useRef(false)
+  /** Таймер передачи хода после начисления очков (чтобы его можно было отменить). */
+  const handoffRef = useRef<number | null>(null)
   const [timerKey, setTimerKey] = useState(0)
   const speaking = useSpeaking()
   const [toast, setToast] = useState<string | null>(null)
@@ -48,10 +50,21 @@ export default function App() {
     if (state) saveState(state)
   }, [state])
 
+  /** Отмена запланированной передачи хода (новая игра / исключение игрока). */
+  const clearHandoff = useCallback(() => {
+    if (handoffRef.current !== null) {
+      window.clearTimeout(handoffRef.current)
+      handoffRef.current = null
+    }
+  }, [])
+
   useEffect(() => {
     setMutedState(isMuted())
     preloadHostFrames()
   }, [])
+
+  // Снимаем отложенную передачу хода при размонтировании приложения.
+  useEffect(() => clearHandoff, [clearHandoff])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -279,7 +292,9 @@ export default function App() {
       })
 
       // ...а ход передаётся следующему игроку после короткой паузы
-      window.setTimeout(() => {
+      clearHandoff()
+      handoffRef.current = window.setTimeout(() => {
+        handoffRef.current = null
         setState((prev) => {
           if (!prev) return prev
           const advanced = advanceTurn(prev)
@@ -294,7 +309,7 @@ export default function App() {
         window.setTimeout(() => playVoice('turn'), 2200)
       }, 1900)
     },
-    [state],
+    [state, clearHandoff],
   )
 
   /** Разрешение события «Колеса хаоса». */
@@ -418,6 +433,8 @@ export default function App() {
       playVoice('kick')
       // Если выбыл активный игрок или он был в вопросе — возвращаемся к полю
       const wasActive = state.players[state.turn]?.id === playerId
+      // Отменяем запланированную передачу хода: иначе она перетрёт новый расклад.
+      clearHandoff()
       setScored(false)
       scoringRef.current = false
       setState(
@@ -427,17 +444,18 @@ export default function App() {
       )
       setConfirmKick(null)
     },
-    [state, showToast],
+    [state, showToast, clearHandoff],
   )
 
   const newGame = useCallback(() => {
     stopVoice()
+    clearHandoff()
     scoringRef.current = false
     clearState()
     setState(null)
     setScored(false)
     setConfirmKick(null)
-  }, [])
+  }, [clearHandoff])
 
   const toggleMute = useCallback(() => {
     const v = !muted

@@ -239,7 +239,8 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
                 {[0, 1].map((i) => {
                   const opened = phase === 'anim' || phase === 'result'
                   const picked = boxPick === i
-                  const isWin = outcome?.delta && outcome.delta > 0 ? outcome.boxIndex === i : outcome?.boxIndex === i
+                  // Открытая шкатулка выигрышная тогда и только тогда, когда итог положительный.
+                  const isWin = !!outcome && outcome.delta > 0
                   return (
                     <button
                       key={i}

@@ -4,15 +4,20 @@ import tailwindcss from '@tailwindcss/vite'
 
 /**
  * База сборки.
- * По умолчанию — корень (`/`), чтобы `npm run dev` и `npm run preview` работали локально.
- * Для GitHub Pages база задаётся переменной окружения VITE_BASE:
- *   - репозиторий `familyquiz`  -> VITE_BASE=/familyquiz/
- *   - репозиторий `quiz`        -> VITE_BASE=/quiz/
- * В workflow `.github/workflows/deploy.yml` значение вычисляется автоматически
- * из имени репозитория: VITE_BASE=/${{ github.event.repository.name }}/
+ *
+ * Требование ТЗ — публикация как `https://<user>.github.io/familyquiz/`,
+ * поэтому **сборка** (`vite build`) по умолчанию идёт с `base: '/familyquiz/'`.
+ * Переменная окружения `VITE_BASE` позволяет переопределить базовый путь
+ * (например, `VITE_BASE=/quiz/` для репозитория с другим именем — workflow
+ * деплоя вычисляет его автоматически из `github.event.repository.name`).
+ *
+ * В режиме разработки (`vite dev`) база — `/`, чтобы localhost:5173 открывался
+ * без префикса.
  */
+const isBuild = process.env.NODE_ENV === 'production' || process.argv.includes('build')
+
 export default defineConfig({
-  base: process.env.VITE_BASE ?? '/',
+  base: process.env.VITE_BASE ?? (isBuild ? '/familyquiz/' : '/'),
   plugins: [react(), tailwindcss()],
   build: {
     outDir: 'dist',

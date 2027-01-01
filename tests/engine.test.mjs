@@ -29,8 +29,11 @@ test('рука из кустов: не более 200 и не больше ба�
   assert.match(engine, /Math\.max\(0, Math\.min\(200, target\.score\)\)/)
 })
 
-test('две шкатулки: +500 и −250', () => {
-  assert.match(engine, /idx === 0 \? 500 : -250/)
+test('две шкатулки: +500 и −250, выигрышная выбирается случайно', () => {
+  assert.match(engine, /gain = win \? 500 : -250/)
+  // выигрышная шкатулка не должна быть жёстко привязана к индексу
+  assert.match(engine, /const winBox = Math\.random\(\) < 0\.5 \? 0 : 1/)
+  assert.match(engine, /const win = idx === winBox/)
 })
 
 test('ограбление века: по 100 с каждого соперника в фонд активного', () => {

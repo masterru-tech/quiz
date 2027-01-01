@@ -246,13 +246,17 @@ export function resolveChaos(
       }
     }
     case 'boxes': {
+      // Какая шкатулка выигрышная — решает случай: игрок не может запомнить,
+      // что «первая всегда с золотом».
       const idx = opts.boxIndex === 1 ? 1 : 0
-      const gain = idx === 0 ? 500 : -250
+      const winBox = Math.random() < 0.5 ? 0 : 1
+      const win = idx === winBox
+      const gain = win ? 500 : -250
       return {
         outcome: {
-          text: idx === 0 ? 'Шкатулка с золотом!' : 'Шкатулка с штрафом',
+          text: win ? 'Шкатулка с золотом!' : 'Шкатулка со штрафом',
           delta: gain,
-          detail: idx === 0 ? 'Внутри было плюс 500 очков!' : 'Внутри был минус 250 очков.',
+          detail: win ? 'Внутри было плюс 500 очков!' : 'Внутри был минус 250 очков.',
           boxIndex: idx,
         },
         deltas: [{ id: actorId, delta: gain }],

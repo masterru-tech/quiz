@@ -9,3 +9,6 @@ audio-raw
 dist-ssr
 dist-ui
 dist-dump
+
+__pycache__/
+*.pyc

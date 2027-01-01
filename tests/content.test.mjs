@@ -111,3 +111,46 @@ test('все ключи озвучки из voice_lines.json использую�
   const missing = voiceKeys.filter((k) => !voiceCode.includes(`'${k}'`))
   assert.deepEqual(missing, [], `реплики не описаны в voice.ts: ${missing.join(', ')}`)
 })
+
+test('vite.config: база сборки по умолчанию — /familyquiz/', () => {
+  const cfg = read('vite.config.ts')
+  assert.match(cfg, /'\/familyquiz\/'/, 'для GitHub Pages нужен base /familyquiz/')
+  // переменная окружения должна позволять переопределить базу
+  assert.match(cfg, /process\.env\.VITE_BASE/)
+})
+
+test('все ассеты локальные: нет внешних http(s)-ссылок в коде и index.html', () => {
+  const files = [
+    'index.html',
+    'src/App.tsx',
+    'src/components/SetupScreen.tsx',
+    'src/components/Board.tsx',
+    'src/components/QuestionStage.tsx',
+    'src/components/ChaosStage.tsx',
+    'src/components/DoubleChoice.tsx',
+    'src/components/MysteryStage.tsx',
+    'src/components/FinalScreen.tsx',
+    'src/ui/Ornaments.tsx',
+    'src/audio/voice.ts',
+    'src/index.css',
+  ]
+  for (const f of files) {
+    const src = read(f)
+    // Разрешены только схемы внутри SVG-namespace (http://www.w3.org/2000/svg)
+    const urls = (src.match(/https?:\/\/[^\s"'`)]+/g) ?? []).filter(
+      (u) => !u.startsWith('http://www.w3.org/'),
+    )
+    assert.deepEqual(urls, [], `${f}: найдены внешние ссылки: ${urls.join(', ')}`)
+  }
+})
+
+test('таймер передачи хода отменяется при исключении игрока и новой игре', () => {
+  const app = read('src/App.tsx')
+  assert.match(app, /handoffRef/)
+  assert.match(app, /clearHandoff\(\)/)
+  // вызов и в kickPlayer, и в newGame
+  const kickBlock = app.slice(app.indexOf('const kickPlayer'), app.indexOf('const newGame'))
+  assert.match(kickBlock, /clearHandoff\(\)/, 'в kickPlayer должен отменяться таймер передачи хода')
+  const newGameBlock = app.slice(app.indexOf('const newGame'), app.indexOf('const toggleMute'))
+  assert.match(newGameBlock, /clearHandoff\(\)/, 'в newGame должен отменяться таймер передачи хода')
+})
