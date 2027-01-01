@@ -41,7 +41,14 @@ def normalize(src, dst):
         '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11',
         '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '96k', dst,
     ]
-    subprocess.run(cmd, check=True)
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 1000:
+        return
+    msg = (res.stderr or '').strip().replace('\n', ' ')[:400]
+    print(f'::warning title=loudnorm fallback::{msg}')
+    # Фолбэк: без loudnorm (исходный файл уже нормализован голосовым движком)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', src,
+                    '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '96k', dst], check=True)
 
 
 async def main(force=False):
@@ -62,11 +69,22 @@ async def main(force=False):
             print(f'::error title=tts-{key}::{msg}')
             print(f'FAIL {key}: {msg}')
             continue
-        normalize(raw, final)
+        try:
+            normalize(raw, final)
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc).replace('\n', ' ')[:400]
+            print(f'::error title=norm-{key}::{msg}')
+            continue
         done += 1
         print(f'ok   {key} ({os.path.getsize(final)} bytes)')
     print(f'generated {done} clips')
 
 
 if __name__ == '__main__':
-    asyncio.run(main('--force' in sys.argv))
+    try:
+        asyncio.run(main('--force' in sys.argv))
+    except Exception:  # noqa: BLE001
+        import traceback
+        tb = traceback.format_exc().replace('\n', ' | ')[:900]
+        print(f'::error title=fatal::{tb}')
+        raise
