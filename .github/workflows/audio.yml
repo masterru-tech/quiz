@@ -13,6 +13,7 @@ on:
   push:
     paths:
       - scripts/voice_lines.json
+      - scripts/question_lines.json
       - scripts/generate_audio.py
       - .github/workflows/audio.yml
 
@@ -46,8 +47,14 @@ jobs:
           fi
           ffmpeg -version | head -1
 
+      - name: Install npm deps (для извлечения текстов вопросов)
+        timeout-minutes: 5
+        run: |
+          npm ci --no-audit --no-fund
+          npm run questions
+
       - name: Generate clips
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           if [ "${{ inputs.force }}" = "true" ]; then
             python3 scripts/generate_audio.py --force --workers 3
@@ -67,7 +74,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/audio
+          git add public/audio scripts/question_lines.json
           if git diff --cached --quiet; then
             echo "no changes"
           else

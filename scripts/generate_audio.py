@@ -23,6 +23,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SPEC = os.path.join(HERE, 'voice_lines.json')
+QUESTION_SPEC = os.path.join(HERE, 'question_lines.json')
 OUTDIR = os.path.join(ROOT, 'public', 'audio')
 
 VOICE = 'ru-RU-DmitryNeural'
@@ -72,7 +73,8 @@ async def synth_one(key: str, text: str, tmpdir: str, force: bool, attempts: int
     final = os.path.join(OUTDIR, f'{key}.mp3')
     if not force and os.path.exists(final) and os.path.getsize(final) > 1000:
         return key, 'skip'
-    raw = os.path.join(tmpdir, f'{key}.raw.mp3')
+    os.makedirs(os.path.dirname(final), exist_ok=True)
+    raw = os.path.join(tmpdir, f'{key.replace("/", "_")}.raw.mp3')
     last = None
     for attempt in range(attempts):
         try:
@@ -90,9 +92,19 @@ async def synth_one(key: str, text: str, tmpdir: str, force: bool, attempts: int
     return key, f'fail: {last}'
 
 
+def load_lines() -> dict[str, str]:
+    """Реплики ведущего + тексты вопросов (файлы q/<id>.mp3)."""
+    lines: dict[str, str] = dict(json.load(open(SPEC, encoding='utf-8')))
+    if os.path.exists(QUESTION_SPEC):
+        for key, text in json.load(open(QUESTION_SPEC, encoding='utf-8')).items():
+            lines[f'q/{key}'] = text
+    return lines
+
+
 async def main(force: bool, workers: int) -> int:
-    lines = json.load(open(SPEC, encoding='utf-8'))
+    lines = load_lines()
     os.makedirs(OUTDIR, exist_ok=True)
+    os.makedirs(os.path.join(OUTDIR, 'q'), exist_ok=True)
     tmpdir = tempfile.mkdtemp()
 
     sem = asyncio.Semaphore(max(1, workers))
@@ -104,7 +116,7 @@ async def main(force: bool, workers: int) -> int:
             results.append(res)
             print(f'{res[1]:<6} {key}', flush=True)
 
-    bad_names = [k for k in lines if not NAME_RE.match(k)]
+    bad_names = [k for k in lines if not all(NAME_RE.match(part) for part in k.split('/'))]
     if bad_names:
         raise SystemExit(f'Некорректные имена реплик: {bad_names}')
 
