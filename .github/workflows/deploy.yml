@@ -10,7 +10,16 @@ name: Deploy to GitHub Pages
 # Права: contents: read, pages: write, id-token: write.
 # `administration: write` в блок permissions добавить нельзя: GitHub отклоняет
 # workflow-файл целиком ("Unexpected value 'administration'"), поэтому включение
-# Pages выполняет actions/configure-pages@v5 с параметром enablement: true.
+# Pages выполняет actions/configure-pages@v5 с параметром enablement: true
+# (по документации actions/configure-pages для enablement нужен токен с правом
+# administration:write — таким токеном является PAT/App-токен, а не GITHUB_TOKEN).
+#
+# Режимы публикации:
+#   * Settings → Pages → Source: «GitHub Actions» (build_type=workflow) —
+#     отрабатывает job `deploy` ниже (actions/deploy-pages).
+#   * Settings → Pages → Source: «Deploy from a branch» -> gh-pages —
+#     статику публикует workflow `publish-gh-pages.yml`, а job `deploy` здесь
+#     аккуратно пропускается, чтобы проверка не падала красным.
 
 on:
   push:
@@ -29,6 +38,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      can_deploy: ${{ steps.pages-mode.outputs.can_deploy }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,9 +70,28 @@ jobs:
         run: npm run build
 
       - name: Setup Pages
+        id: pages
         uses: actions/configure-pages@v5
+        continue-on-error: true
         with:
           enablement: true
+
+      - name: Detect Pages deploy mode
+        id: pages-mode
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mode=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/pages" \
+            | grep -o '"build_type"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([a-z]*\)"$/\1/')
+          echo "Pages build_type: ${mode:-unknown}"
+          if [ "$mode" = "workflow" ]; then
+            echo "can_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Pages in branch mode::Публикация идёт через workflow publish-gh-pages.yml (ветка gh-pages). Чтобы включить деплой из Actions, переключите Settings → Pages → Source на «GitHub Actions»."
+          fi
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
@@ -70,6 +100,7 @@ jobs:
 
   deploy:
     needs: build
+    if: needs.build.outputs.can_deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

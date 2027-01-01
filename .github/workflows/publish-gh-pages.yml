@@ -1,0 +1,55 @@
+name: Publish to gh-pages
+
+# Публикует собранную статику в ветку `gh-pages`.
+#
+# Зачем это нужно: если GitHub Pages включён в режиме «Deploy from a branch»
+# (source = gh-pages), сайт обновляется обычной сборкой из этой ветки и не
+# зависит от прав токена на создание Pages-сайта. Если позже переключить
+# Settings → Pages → Source на «GitHub Actions», начнёт работать
+# `.github/workflows/deploy.yml`, а эта ветка просто останется запасным путём.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site
+        env:
+          # для репозитория familyquiz → /familyquiz/, для quiz → /quiz/
+          VITE_BASE: /${{ github.event.repository.name }}/
+        run: npm run build
+
+      - name: Publish dist to gh-pages
+        run: |
+          set -euo pipefail
+          touch dist/.nojekyll
+          cd dist
+          git init -q -b gh-pages .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "deploy: static build for GitHub Pages (${GITHUB_SHA::7})"
+          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages:gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
