@@ -112,3 +112,14 @@ test('workflow деплоя: base из имени репозитория, enable
   assert.match(wf, /contents:\s*read/)
   assert.match(wf, /VITE_BASE/)
 })
+
+test('по истечении 15 секунд ведущий показывает ответ и кнопки начисления', () => {
+  const stage = readFileSync(join(root, 'src/components/QuestionStage.tsx'), 'utf8')
+  // таймер по нулю вызывает onTimeout, а App переводит игру в фазу reveal
+  assert.match(stage, /onTimeout\(\)/)
+  assert.match(stage, /onTimeout: \(\) => void/)
+  const app = readFileSync(join(root, 'src/App.tsx'), 'utf8')
+  assert.match(app, /const timeoutReveal/)
+  assert.match(app, /phase: 'reveal'[\s\S]{0,120}answered: true/)
+  assert.match(app, /onTimeout=\{timeoutReveal\}/)
+})

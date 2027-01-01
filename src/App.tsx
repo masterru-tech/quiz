@@ -226,6 +226,18 @@ export default function App() {
     [state],
   )
 
+  /** Время вышло — показываем правильный ответ, чтобы ведущий засчитал устный ответ. */
+  const timeoutReveal = useCallback(() => {
+    if (!state || !state.current) return
+    if (state.phase === 'reveal') return
+    playVoice('reveal')
+    setState({
+      ...state,
+      phase: 'reveal',
+      current: { ...state.current, answered: true },
+    })
+  }, [state])
+
   /** Игрок ввёл текстовый ответ. */
   const submitText = useCallback(
     (text: string) => {
@@ -561,6 +573,7 @@ export default function App() {
                 onPick={pickAnswer}
                 onSubmitText={submitText}
                 onScore={applyScore}
+                onTimeout={timeoutReveal}
                 timerKey={timerKey}
               />
             )}

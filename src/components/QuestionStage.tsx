@@ -17,6 +17,8 @@ type Props = {
   onPick: (choiceId: string) => void
   onSubmitText: (text: string) => void
   onScore: (correct: boolean) => void
+  /** Время вышло: ведущий показывает правильный ответ и кнопки начисления. */
+  onTimeout: () => void
   timerKey: number
 }
 
@@ -32,6 +34,7 @@ export default function QuestionStage({
   onPick,
   onSubmitText,
   onScore,
+  onTimeout,
   timerKey,
 }: Props) {
   const speaking = useSpeaking()
@@ -40,6 +43,12 @@ export default function QuestionStage({
   const [running, setRunning] = useState(true)
   const inputRef = useRef<HTMLInputElement>(null)
   const timedRef = useRef(false)
+  const timeouts = useRef<number[]>([])
+
+  useEffect(() => {
+    const list = timeouts.current
+    return () => list.forEach((t) => window.clearTimeout(t))
+  }, [])
 
   const isInput = question.kind === 'input'
   const options = question.kind === 'choice' ? question.options : []
@@ -49,6 +58,8 @@ export default function QuestionStage({
   useEffect(() => {
     setSecondsLeft(TIMER_SECONDS)
     timedRef.current = false
+    timeouts.current.forEach((t) => window.clearTimeout(t))
+    timeouts.current = []
     setRunning(false)
 
     // Ведущий читает текст вопроса, затем (для колонки «Да или Нет») объявляет 15 секунд
@@ -97,7 +108,9 @@ export default function QuestionStage({
     return () => window.clearInterval(id)
   }, [reveal, running, timerKey])
 
-  // Звуковые тики и сигнал «время вышло» — вне обновления состояния
+  // Звуковые тики и сигнал «время вышло» — вне обновления состояния.
+  // Когда время истекает, ведущий показывает правильный ответ и кнопки
+  // «Засчитать / Неверно», чтобы засчитать ответ, сказанный вслух.
   useEffect(() => {
     if (reveal || !running) return
     if (secondsLeft === 0) {
@@ -106,12 +119,14 @@ export default function QuestionStage({
         timedRef.current = true
         sfx.timeout()
         playVoice('timeup')
+        const t = window.setTimeout(() => onTimeout(), 900)
+        timeouts.current.push(t)
       }
       return
     }
     if (secondsLeft <= 5) sfx.tickUrgent()
     else if (secondsLeft < TIMER_SECONDS) sfx.tick()
-  }, [secondsLeft, reveal, running])
+  }, [secondsLeft, reveal, running, onTimeout])
 
   useEffect(() => {
     if (isInput && inputRef.current) inputRef.current.focus()
@@ -251,7 +266,7 @@ export default function QuestionStage({
               )}
               {timeUp && (
                 <p className="mt-3 text-center text-sm font-semibold text-rose-300">
-                  Время вышло — озвучьте ответ игрока вслух и выберите результат ниже
+                  Время вышло! Сейчас ведущий покажет правильный ответ.
                 </p>
               )}
             </div>

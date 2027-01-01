@@ -87,6 +87,7 @@ const qHtml = must('QuestionStage', () =>
       onPick={() => {}}
       onSubmitText={() => {}}
       onScore={() => {}}
+      onTimeout={() => {}}
       timerKey={0}
     />,
   ),
@@ -108,6 +109,7 @@ const rHtml = must('QuestionStage(reveal)', () =>
       onPick={() => {}}
       onSubmitText={() => {}}
       onScore={() => {}}
+      onTimeout={() => {}}
       timerKey={0}
     />,
   ),
@@ -137,6 +139,7 @@ const iHtml = must('QuestionStage(input)', () =>
       onPick={() => {}}
       onSubmitText={() => {}}
       onScore={() => {}}
+      onTimeout={() => {}}
       timerKey={0}
     />,
   ),
