@@ -1,0 +1,63 @@
+name: CI
+
+# Проверка сборки и тестов на каждом push и pull request.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Render smoke test
+        run: npm run smoke
+
+      - name: Interactive UI test (jsdom)
+        run: npm run test:ui
+
+      - name: Build for GitHub Pages
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+        run: npm run build
+
+      - name: Check audio manifest
+        run: |
+          total=$(ls public/audio/*.mp3 2>/dev/null | wc -l)
+          echo "mp3 файлов: $total"
+          test "$total" -ge 50
+          # все реплики из voice_lines.json должны иметь mp3
+          python3 - <<'PY'
+          import json, os
+          lines = json.load(open('scripts/voice_lines.json', encoding='utf-8'))
+          missing = [k for k in lines if not os.path.exists(f'public/audio/{k}.mp3')]
+          assert not missing, f'нет озвучки: {missing}'
+          print(f'озвучено {len(lines)} реплик')
+          PY
+
+      - name: Check built site paths
+        run: |
+          BASE="/${{ github.event.repository.name }}/"
+          echo "base: $BASE"
+          grep -q "$BASE" dist/index.html || { echo "в index.html нет базового пути"; exit 1; }
+          ls -la dist dist/audio dist/img | head -40
