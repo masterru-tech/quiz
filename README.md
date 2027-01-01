@@ -1,7 +1,10 @@
 # Семейный квиз — шоу эрудитов
 
-Веб-игра-квиз для семейной компании: **от 2 до 8 игроков**, 6 колонок и **ровно 50 ячеек**.
-Сделана на React + Vite + Tailwind CSS, собирается в статику и публикуется на GitHub Pages.
+### 🎮 Играть: https://masterru-tech.github.io/quiz/
+
+Веб-игра-квиз для семейной компании: **от 2 до 8 игроков** (легко играть и детям 10 и 14 лет),
+6 колонок и **ровно 50 ячеек**. Сделана на React + Vite + Tailwind CSS, собирается в статику
+и публикуется на GitHub Pages. Все ассеты локальные — внешних CDN нет.
 
 ![Стек](https://img.shields.io/badge/React-19-0ea5e9) ![Vite](https://img.shields.io/badge/Vite-8-f2c94c) ![Tailwind](https://img.shields.io/badge/Tailwind-4-19c7a8)
 
@@ -88,7 +91,7 @@ npm install
 npm run dev        # локальная разработка
 npm run build      # проверка типов + сборка статики в dist/
 npm run preview    # предпросмотр собранной статики
-npm test           # тесты контента и механик (26 тестов)
+npm test           # тесты контента и механик (27 тестов)
 npm run smoke      # дымовой рендер всех экранов (50 ячеек, гейт начисления очков)
 npm run test:ui    # интерактивный сценарий в jsdom: старт → вопрос → ответ → очки → исключение игрока
 npm run test:all   # всё сразу
@@ -113,53 +116,64 @@ base: process.env.VITE_BASE ?? (isBuild ? '/familyquiz/' : '/'),
 
 ## Деплой на GitHub Pages
 
+Сайт опубликован и работает: **https://masterru-tech.github.io/quiz/**
+
+### Как это устроено
+
+| Workflow | Когда запускается | Что делает |
+|---|---|---|
+| `.github/workflows/deploy.yml` | push в `main`, вручную | сборка, `configure-pages@v5` c `enablement: true`, публикация через `actions/deploy-pages@v4` |
+| `.github/workflows/publish-gh-pages.yml` | push в `main`, вручную | сборка и публикация статики в ветку `gh-pages` |
+| `.github/workflows/ci.yml` | любой push и PR | типы, 27 тестов, smoke, jsdom-сценарий, сборка, проверка озвучки |
+| `.github/workflows/audio.yml` | правки текстов реплик, вручную | генерация mp3 через edge-tts |
+
+`deploy.yml` определяет режим Pages по `build_type` и запускает job `deploy` только когда
+Pages переключён на **Source: GitHub Actions**. В режиме **Deploy from a branch → gh-pages**
+он аккуратно пропускает job `deploy` (с поясняющим notice), а сайт обновляет
+`publish-gh-pages.yml`.
+
+Чтобы включить деплой именно через Actions (по ТЗ):
+**Settings → Pages → Source → GitHub Actions.** После этого `deploy.yml` начнёт публиковать
+сайт сам, а `publish-gh-pages.yml` можно отключить/удалить.
+
+### Про `administration: write` и `enablement: true`
+
+- `administration: write` **нельзя** указать в `permissions:` workflow: GitHub отвечает
+  `failed to parse workflow: Unexpected value 'administration'` и отклоняет файл целиком
+  (проверено запуском workflow с таким блоком — 0 jobs, мгновенный провал).
+  В `deploy.yml` указаны только валидные права: `contents: read`, `pages: write`, `id-token: write`.
+- `enablement: true` у `actions/configure-pages@v5` присутствует (как требует ТЗ), но по
+  документации Actions для `enablement` нужен токен с правом `administration:write`
+  (PAT или GitHub App), а не `GITHUB_TOKEN`. Поэтому шаг помечен `continue-on-error: true`:
+  при `GITHUB_TOKEN` он не роняет сборку.
+- Pages-сайт был включён автоматически, как только в репозитории появилась ветка `gh-pages`
+  (`Deploy from a branch`). Именно поэтому сайт работает уже сейчас.
+
 ### Важно про имя репозитория
 
-Ветка `arena/1589514c-quiz` разработана в репозитории `masterru-tech/quiz`, потому что у токена
-среды нет права создавать новые репозитории (`Resource not accessible by integration`).
-Сборка при этом полностью готова к `masterru-tech/familyquiz`: `base` по умолчанию —
-`/familyquiz/`, а workflow подставляет базовый путь из имени репозитория.
+Игра разработана в репозитории `masterru-tech/quiz` (у токена среды нет права создавать новые
+репозитории: `Resource not accessible by integration`). Но сборка полностью готова к
+`masterru-tech/familyquiz`: `base` по умолчанию — `/familyquiz/`, а workflow подставляет
+базовый путь из имени репозитория.
 
 Чтобы получить ровно `https://masterru-tech.github.io/familyquiz/`:
 
 1. Создайте публичный репозиторий `masterru-tech/familyquiz`.
-2. Отправьте в него эту ветку и слейте в `main`:
+2. Отправьте в него `main`:
 
    ```bash
    git remote add familyquiz https://github.com/masterru-tech/familyquiz.git
-   git push familyquiz HEAD:main
+   git push familyquiz main:main
    ```
 
-3. Settings → Pages → Source: **GitHub Actions** (или один раз запустите workflow — он попробует
-   включить Pages сам через `enablement: true`).
-
-Для текущего репозитория `quiz` ссылка будет `https://masterru-tech.github.io/quiz/`.
-
-### Workflow
-
-Workflow `.github/workflows/deploy.yml`:
-
-- `on: push` в `main` (и ручной запуск `workflow_dispatch`);
-- права: `contents: read`, `pages: write`, `id-token: write`;
-- включение Pages: `actions/configure-pages@v5` с `enablement: true`;
-- сборка `npm ci && npm run build`, публикация `actions/deploy-pages@v4`.
-
-> **Про `administration: write`.** В блоке `permissions` workflow этого разрешения не существует:
-> GitHub отвечает `failed to parse workflow: Unexpected value 'administration'` и отклоняет файл
-> целиком (проверено в этой среде). Поэтому в `permissions` указаны только валидные права
-> (`contents: read`, `pages: write`, `id-token: write`), а включение Pages выполняет
-> `actions/configure-pages@v5` с `enablement: true`.
->
-> Если у токена, которым запускается workflow, не хватает прав на создание Pages-сайта
-> (`Resource not accessible by integration`), включите Pages один раз вручную:
-> **Settings → Pages → Source: GitHub Actions**. Дальше деплой идёт автоматически на каждый
-> push в `main`.
+3. Settings → Pages → Source: GitHub Actions (или Deploy from a branch → `gh-pages`,
+   ветка создастся автоматически после первого запуска `publish-gh-pages.yml`).
 
 ### Что проверено локально
 
 - `npm run build` — сборка без ошибок, статика в `dist/` (JS 313 КБ / gzip 94 КБ), `base = /familyquiz/`.
 - `VITE_BASE=/quiz/ npm run build` — все пути в `index.html` получают базовый префикс.
-- `npm test` — 26 тестов контента и механик.
+- `npm test` — 27 тестов контента и механик.
 - `npm run smoke` — рендер всех экранов: поле ровно из 50 ячеек, кнопки начисления скрыты до
   показа правильного ответа, все 8 событий колеса хаоса.
 - `npm run test:ui` — полный сценарий в jsdom: 6 полей → добавить/удалить игрока → старт →
@@ -183,6 +197,8 @@ src/
   ui/             орнаменты, ведущий, частицы света
 tests/            тесты контента и механик (node --test)
 .github/workflows/
-  deploy.yml      сборка и публикация на GitHub Pages
-  audio.yml       генерация озвучки через edge-tts
+  deploy.yml            сборка и публикация на GitHub Pages (Actions)
+  publish-gh-pages.yml  публикация статики в ветку gh-pages
+  ci.yml                типы, тесты, smoke, сборка
+  audio.yml             генерация озвучки через edge-tts
 ```
