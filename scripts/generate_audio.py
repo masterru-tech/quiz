@@ -31,7 +31,7 @@ RATE = '-3%'
 PITCH = '+0Hz'
 
 # Имена файлов должны совпадать с VoiceKey в src/audio/voice.ts
-NAME_RE = re.compile(r'^[a-z0-9_]+$')
+NAME_RE = re.compile(r'^[a-z0-9_-]+$')
 
 # ffmpeg может отсутствовать на раннере — тогда просто кладём исходный mp3
 FFMPEG = shutil.which('ffmpeg')
