@@ -57,12 +57,18 @@
 
 - Реплики ведущего: **edge-tts**, голос `ru-RU-DmitryNeural` (молодой мужской), `pitch="+0Hz"`, `rate="-3%"`.
 - FFmpeg: только лёгкая нормализация громкости `loudnorm` — без тяжёлого баса, эха и реверба.
-- Все mp3 лежат в `public/audio/` и версионируются суффиксом `?v=2`.
+- Все mp3 лежат в `public/audio/` (54 реплики + 40 озвученных вопросов в `public/audio/q/`)
+  и версионируются суффиксом `?v=2`.
+- Ведущий читает вслух каждый вопрос — таймер 15 секунд стартует только после окончания озвучки.
 - Плеер: `playbackRate = 1.0`. Фолбэк (если mp3 недоступен) — только мужские русские голоса браузера
   (`Dmitry`, `Pavel`, `Yuri`), женские отсеиваются.
 - Звуки победы, фанфар, провала, кликов, монетки и рулетки — синтезируются на Web Audio API (без внешних файлов).
 
 ### Как перегенерировать озвучку
+
+Тексты вопросов извлекаются из контента (`npm run questions`), затем workflow генерирует
+недостающие файлы порциями и коммитит результат после каждой порции — прерванный запуск
+не теряет прогресс.
 
 ```bash
 # локально (нужен интернет и ffmpeg)
@@ -82,7 +88,10 @@ npm install
 npm run dev        # локальная разработка
 npm run build      # проверка типов + сборка статики в dist/
 npm run preview    # предпросмотр собранной статики
-npm test           # тесты контента и механик
+npm test           # тесты контента и механик (23 теста)
+npm run smoke      # дымовой рендер всех экранов (50 ячеек, гейт начисления очков)
+npm run test:ui    # интерактивный сценарий в jsdom: старт → вопрос → ответ → очки → исключение игрока
+npm run test:all   # всё сразу
 ```
 
 ### Базовый путь (GitHub Pages)
@@ -97,6 +106,30 @@ npm test           # тесты контента и механик
 
 ## Деплой на GitHub Pages
 
+### Важно про имя репозитория
+
+Ветка `arena/1589514c-quiz` разработана в репозитории `masterru-tech/quiz`, потому что у токена
+среды нет права создавать новые репозитории (`Resource not accessible by integration`).
+Сборка при этом полностью готова к `masterru-tech/familyquiz`: базовый путь вычисляется из
+имени репозитория (`VITE_BASE=/${{ github.event.repository.name }}/`).
+
+Чтобы получить ровно `https://masterru-tech.github.io/familyquiz/`:
+
+1. Создайте публичный репозиторий `masterru-tech/familyquiz`.
+2. Отправьте в него эту ветку и слейте в `main`:
+
+   ```bash
+   git remote add familyquiz https://github.com/masterru-tech/familyquiz.git
+   git push familyquiz HEAD:main
+   ```
+
+3. Settings → Pages → Source: **GitHub Actions** (или один раз запустите workflow — он попробует
+   включить Pages сам через `enablement: true`).
+
+Для текущего репозитория `quiz` ссылка будет `https://masterru-tech.github.io/quiz/`.
+
+### Workflow
+
 Workflow `.github/workflows/deploy.yml`:
 
 - `on: push` в `main` (и ручной запуск `workflow_dispatch`);
@@ -105,11 +138,25 @@ Workflow `.github/workflows/deploy.yml`:
 - сборка `npm ci && npm run build`, публикация `actions/deploy-pages@v4`.
 
 > **Про `administration: write`.** В блоке `permissions` workflow этого разрешения не существует:
-> GitHub отвечает `failed to parse workflow: Unexpected value 'administration'` и отклоняет файл целиком.
-> Поэтому в `permissions` указаны только валидные права, а включение Pages выполняет
-> `configure-pages` с `enablement: true`. Если включение Pages требует прав администратора,
-> его нужно один раз включить вручную: **Settings → Pages → Source: GitHub Actions** —
-> после этого деплой проходит автоматически на каждый push в `main`.
+> GitHub отвечает `failed to parse workflow: Unexpected value 'administration'` и отклоняет файл
+> целиком (проверено в этой среде). Поэтому в `permissions` указаны только валидные права
+> (`contents: read`, `pages: write`, `id-token: write`), а включение Pages выполняет
+> `actions/configure-pages@v5` с `enablement: true`.
+>
+> Если у токена, которым запускается workflow, не хватает прав на создание Pages-сайта
+> (`Resource not accessible by integration`), включите Pages один раз вручную:
+> **Settings → Pages → Source: GitHub Actions**. Дальше деплой идёт автоматически на каждый
+> push в `main`.
+
+### Что проверено локально
+
+- `npm run build` — сборка без ошибок, статика в `dist/` (JS 313 КБ / gzip 94 КБ).
+- `VITE_BASE=/quiz/ npm run build` — все пути в `index.html` получают базовый префикс.
+- `npm test` — 23 теста контента и механик.
+- `npm run smoke` — рендер всех экранов: поле ровно из 50 ячеек, кнопки начисления скрыты до
+  показа правильного ответа, все 8 событий колеса хаоса.
+- `npm run test:ui` — полный сценарий в jsdom: 6 полей → добавить/удалить игрока → старт →
+  поле → открыть ячейку → ответ → «Засчитать» → очки и передача хода → исключение игрока.
 
 ## Структура проекта
 
