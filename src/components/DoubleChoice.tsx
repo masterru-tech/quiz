@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { CurrentCell, Player } from '../types'
-import { playVoice } from '../audio/voice'
+import { playVoice, stopVoiceSoon } from '../audio/voice'
 import { sfx } from '../audio/sfx'
 import { Host, useSpeaking } from '../ui/Ornaments'
 
@@ -14,8 +14,13 @@ type Props = {
 export default function DoubleChoice({ current, player, onChoose }: Props) {
   const speaking = useSpeaking()
 
+  const chosen = useRef(false)
+
   useEffect(() => {
-    playVoice('double_q')
+    // Реплика «Рискнёшь удвоить…» — один раз (защита от StrictMode)
+    // и только после приветствия колонки, не перебивая его.
+    playVoice('double_q', { afterCurrent: true })
+    return () => stopVoiceSoon()
   }, [])
 
   return (
@@ -59,6 +64,8 @@ export default function DoubleChoice({ current, player, onChoose }: Props) {
             <button
               type="button"
               onClick={() => {
+                if (chosen.current) return
+                chosen.current = true
                 sfx.select()
                 onChoose(2)
               }}
@@ -74,6 +81,8 @@ export default function DoubleChoice({ current, player, onChoose }: Props) {
             <button
               type="button"
               onClick={() => {
+                if (chosen.current) return
+                chosen.current = true
                 sfx.select()
                 onChoose(1)
               }}

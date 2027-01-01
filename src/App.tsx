@@ -21,7 +21,7 @@ import ChaosStage from './components/ChaosStage'
 import MysteryStage from './components/MysteryStage'
 import FinalScreen from './components/FinalScreen'
 import { BackgroundOrnaments, Host, LightMotes, preloadHostFrames, useSpeaking } from './ui/Ornaments'
-import { playVoice, stopVoice } from './audio/voice'
+import { playVoice, playVoiceChain, stopVoice } from './audio/voice'
 import { isMuted, setMuted, sfx, unlockAudio } from './audio/sfx'
 
 const COLUMN_LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((c) => [c.id, c.title]))
@@ -94,8 +94,8 @@ export default function App() {
     setState(fresh)
     setScored(false)
     setTimerKey((k) => k + 1)
-    playVoice('start')
-    window.setTimeout(() => playVoice('turn'), 2400)
+    // Одна цепочка: «Итак, начинаем!» → «Твой ход!» (вторая строго по onended).
+    playVoiceChain(['start', 'turn'])
   }, [])
 
   const openCell = useCallback(
@@ -107,12 +107,11 @@ export default function App() {
       sfx.select()
       const player = state.players[state.turn]
 
-      // Звук колонки
+      // Приветствие колонки (для «НЕ ОТКРЫВАТЬ!» — своя реплика).
+      // Вопрос озвучивается отдельно внутри QuestionStage, строго после этого.
       if (cell.column !== 'mystery') {
         const col = COLUMNS.find((c) => c.id === cell.column)
         if (col) playVoice(col.voiceKey as Parameters<typeof playVoice>[0])
-      } else {
-        playVoice('noopen')
       }
 
       let next: GameState = markCellUsed(state, cellId, player.id)
@@ -156,7 +155,8 @@ export default function App() {
         }
         setState(next)
         sfx[bonus > 0 ? 'plus' : 'minus']()
-        playVoice(bonus > 0 ? 'bonus_plus' : 'bonus_minus')
+        // «Ячейка „Не открывать“!» → итог бонуса: строго по onended.
+        playVoiceChain(['noopen', bonus > 0 ? 'bonus_plus' : 'bonus_minus'])
         return
       }
 
@@ -183,9 +183,7 @@ export default function App() {
       setState(next)
       setScored(false)
       setTimerKey((k) => k + 1)
-      window.setTimeout(() => {
-        if (question) playVoice(question.column === 'emoji' ? 'col6' : 'question')
-      }, 900)
+      // Озвучку вопроса запускает QuestionStage (ровно одна реплика в моменте).
     },
     [state, question],
   )
@@ -207,7 +205,6 @@ export default function App() {
         current: { ...state.current, multiplier: mult, question: q ?? undefined, answered: false },
       })
       setTimerKey((k) => k + 1)
-      window.setTimeout(() => playVoice('question'), 2000)
     },
     [state],
   )
@@ -272,8 +269,8 @@ export default function App() {
       if (correct) sfx.correct()
       else sfx.wrong()
       setScored(true)
-      playVoice(correct ? 'correct' : 'wrong')
-      window.setTimeout(() => playVoice(delta > 0 ? 'plus' : 'zero', { interrupt: false }), 1200)
+      // Одна цепочка, каждая реплика стартует по onended предыдущей.
+      playVoiceChain([correct ? 'correct' : 'wrong', delta > 0 ? 'plus' : 'zero'])
 
       // Очки меняются сразу после нажатия кнопки
       setState((prev) => {
@@ -317,8 +314,9 @@ export default function App() {
         })
         scoringRef.current = false
         setScored(false)
-        window.setTimeout(() => playVoice('next'), 200)
-        window.setTimeout(() => playVoice('turn'), 2200)
+        // «Ход переходит…» → «Твой ход!» — строго последовательно и
+        // только после того, как ведущий договорит реакцию.
+        playVoiceChain(['next', 'turn'], { afterCurrent: true })
       }, 1900)
     },
     [state, clearHandoff],
@@ -428,8 +426,7 @@ export default function App() {
       return
     }
     setState(advanced)
-    playVoice('next')
-    window.setTimeout(() => playVoice('turn'), 1800)
+    playVoiceChain(['next', 'turn'], { afterCurrent: true })
   }, [state])
 
   /** Исключение игрока во время партии. */

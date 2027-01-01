@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CurrentCell, GameState, Player, Question } from '../types'
 import { sfx } from '../audio/sfx'
-import { playQuestionVoice, playVoice } from '../audio/voice'
+import { keepVoiceAlive, playQuestionVoice, playVoice, playVoiceChain, stopVoiceSoon } from '../audio/voice'
 import { Host, useSpeaking } from '../ui/Ornaments'
 import { columnMeta } from '../content'
 
@@ -44,6 +44,14 @@ export default function QuestionStage({
   const inputRef = useRef<HTMLInputElement>(null)
   const timedRef = useRef(false)
   const timeouts = useRef<number[]>([])
+  // Замок от повторного спама: ответ и начисление срабатывают один раз.
+  const answeredRef = useRef(false)
+  const scoreLock = useRef(false)
+
+  useEffect(() => {
+    answeredRef.current = false
+    scoreLock.current = false
+  }, [timerKey])
 
   useEffect(() => {
     const list = timeouts.current
@@ -54,7 +62,11 @@ export default function QuestionStage({
   const options = question.kind === 'choice' ? question.options : []
   const col = columnMeta(question.column)
 
-  // Смена ячейки: таймер встаёт на паузу до окончания озвучки вопроса
+  // Смена ячейки: таймер встаёт на паузу до окончания озвучки вопроса.
+  // Ведущий читает вопрос ровно одной репликой; для колонки «Да или Нет»
+  // следом (строго по onended) звучит «У тебя пятнадцать секунд…».
+  const startedFor = useRef('')
+
   useEffect(() => {
     setSecondsLeft(TIMER_SECONDS)
     timedRef.current = false
@@ -62,9 +74,17 @@ export default function QuestionStage({
     timeouts.current = []
     setRunning(false)
 
-    // Ведущий читает текст вопроса, затем (для колонки «Да или Нет») объявляет 15 секунд
+    // Защита от StrictMode/двойного монтирования: один и тот же вопрос
+    // озвучивается ровно один раз.
+    const runKey = `${question.id}#${timerKey}`
+    if (startedFor.current === runKey) {
+      // Повторный заход (StrictMode): реплика уже играет — не глушим её.
+      keepVoiceAlive()
+      return
+    }
+    startedFor.current = runKey
+
     let startTimer: number | undefined
-    let sayTimer: number | undefined
     let guard: number | undefined
     let begun = false
     const begin = () => {
@@ -75,12 +95,16 @@ export default function QuestionStage({
     }
     // Страховка: если озвучка недоступна или зависла, таймер всё равно запустится
     guard = window.setTimeout(begin, 12000)
+
+    // Вопрос читается ПОСЛЕ приветствия колонки (afterCurrent), не перебивая его.
+    // Для «Да или Нет» следом, строго по onended вопроса, звучит «У тебя
+    // пятнадцать секунд…» — и только после неё стартует таймер.
     const started = playQuestionVoice(question.id, {
+      afterCurrent: true,
+      fallbackText: question.prompt,
       onEnd: () => {
         if (question.column === 'facts') {
-          sayTimer = window.setTimeout(() => {
-            playVoice('timer15', { onEnd: begin })
-          }, 250)
+          playVoice('timer15', { onEnd: begin })
         } else {
           begin()
         }
@@ -88,17 +112,19 @@ export default function QuestionStage({
     })
     if (!started) {
       if (question.column === 'facts') {
-        sayTimer = window.setTimeout(() => playVoice('timer15', { onEnd: begin }), 250)
+        playVoice('timer15', { onEnd: begin })
       } else {
         begin()
       }
     }
     return () => {
       if (startTimer) window.clearTimeout(startTimer)
-      if (sayTimer) window.clearTimeout(sayTimer)
       if (guard) window.clearTimeout(guard)
+      // Ушли с экрана вопроса — глушим озвучку (в StrictMode ремаунт
+      // отменит отложенную остановку и реплика продолжится).
+      stopVoiceSoon()
     }
-  }, [timerKey, question.id, question.column])
+  }, [timerKey, question.id, question.column, question.prompt])
 
   useEffect(() => {
     if (reveal || !running) return
@@ -226,7 +252,8 @@ export default function QuestionStage({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
-                    if (!text.trim()) return
+                    if (!text.trim() || answeredRef.current) return
+                    answeredRef.current = true
                     sfx.select()
                     onSubmitText(text.trim())
                   }}
@@ -254,6 +281,8 @@ export default function QuestionStage({
                       key={o.id}
                       type="button"
                       onClick={() => {
+                        if (answeredRef.current) return
+                        answeredRef.current = true
                         sfx.select()
                         onPick(o.id)
                       }}
@@ -301,6 +330,8 @@ export default function QuestionStage({
                   <button
                     type="button"
                     onClick={() => {
+                      if (scoreLock.current) return
+                      scoreLock.current = true
                       sfx.correct()
                       onScore(true)
                     }}
@@ -312,6 +343,8 @@ export default function QuestionStage({
                   <button
                     type="button"
                     onClick={() => {
+                      if (scoreLock.current) return
+                      scoreLock.current = true
                       sfx.wrong()
                       onScore(false)
                     }}
@@ -341,7 +374,7 @@ export default function QuestionStage({
 /** Хук озвучки вопроса (отдельно, чтобы не мешать рендеру). */
 export function useQuestionVoice(key: number, emojiMode: boolean) {
   useEffect(() => {
-    playVoice('question')
-    if (emojiMode) playVoice('col6', { interrupt: false })
+    // Одна цепочка: «Внимание, вопрос!» → (для эмодзи-колонки) «Эмодзи-шифры!»
+    playVoiceChain(emojiMode ? ['question', 'col6'] : ['question'])
   }, [key, emojiMode])
 }

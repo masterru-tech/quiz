@@ -95,28 +95,72 @@ function noise(dur = 0.12, gain = 0.12, hp = 1200, delay = 0): void {
   src.start(t0)
 }
 
+type SfxName =
+  | 'click'
+  | 'hover'
+  | 'select'
+  | 'tick'
+  | 'tickUrgent'
+  | 'timeout'
+  | 'win'
+  | 'correct'
+  | 'wrong'
+  | 'plus'
+  | 'minus'
+  | 'coin'
+  | 'spin'
+  | 'whoosh'
+  | 'confettiPop'
+  | 'drumroll'
+
+/**
+ * Анти-спам для коротких эффектов: один и тот же звук не запускается чаще,
+ * чем раз в `minGap` мс (защита от двойных кликов и StrictMode).
+ */
+const lastPlayed: Partial<Record<SfxName, number>> = {}
+
+function allow(name: SfxName, minGap: number): boolean {
+  const now = Date.now()
+  const prev = lastPlayed[name] ?? 0
+  if (now - prev < minGap) return false
+  lastPlayed[name] = now
+  return true
+}
+
+/** Сброс анти-спама (используется в тестах). */
+export function resetSfxForTests(): void {
+  for (const k of Object.keys(lastPlayed)) delete lastPlayed[k as SfxName]
+}
+
 export const sfx = {
   click(): void {
+    if (!allow('click', 80)) return
     tone({ freq: 520, dur: 0.07, type: 'triangle', gain: 0.14, slideTo: 760 })
   },
   hover(): void {
+    if (!allow('hover', 60)) return
     tone({ freq: 880, dur: 0.04, type: 'sine', gain: 0.05 })
   },
   select(): void {
+    if (!allow('select', 120)) return
     tone({ freq: 440, dur: 0.09, type: 'triangle', gain: 0.16, slideTo: 660 })
     tone({ freq: 660, dur: 0.1, type: 'sine', gain: 0.1, delay: 0.06 })
   },
   tick(): void {
+    if (!allow('tick', 300)) return
     tone({ freq: 1200, dur: 0.035, type: 'square', gain: 0.05 })
   },
   tickUrgent(): void {
+    if (!allow('tickUrgent', 250)) return
     tone({ freq: 1500, dur: 0.05, type: 'square', gain: 0.09 })
   },
   timeout(): void {
+    if (!allow('timeout', 1000)) return
     tone({ freq: 220, dur: 0.4, type: 'sawtooth', gain: 0.14, slideTo: 110 })
   },
   /** Фанфары победы: восходящее арпеджио. */
   win(): void {
+    if (!allow('win', 1200)) return
     const notes = [523.25, 659.25, 783.99, 1046.5]
     notes.forEach((f, i) => {
       tone({ freq: f, dur: 0.34, type: 'triangle', gain: 0.16, delay: i * 0.11 })
@@ -126,42 +170,51 @@ export const sfx = {
   },
   /** Короткий «правильный ответ». */
   correct(): void {
+    if (!allow('correct', 400)) return
     tone({ freq: 659.25, dur: 0.14, type: 'triangle', gain: 0.16 })
     tone({ freq: 880, dur: 0.2, type: 'triangle', gain: 0.16, delay: 0.12 })
   },
   /** Провал: нисходящий аккорд. */
   wrong(): void {
+    if (!allow('wrong', 400)) return
     tone({ freq: 311.13, dur: 0.22, type: 'sawtooth', gain: 0.12, slideTo: 233.08 })
     tone({ freq: 233.08, dur: 0.34, type: 'triangle', gain: 0.12, delay: 0.16, slideTo: 155.56 })
   },
   plus(): void {
+    if (!allow('plus', 300)) return
     tone({ freq: 880, dur: 0.12, type: 'sine', gain: 0.14 })
     tone({ freq: 1320, dur: 0.18, type: 'sine', gain: 0.1, delay: 0.09 })
   },
   minus(): void {
+    if (!allow('minus', 300)) return
     tone({ freq: 392, dur: 0.18, type: 'triangle', gain: 0.14, slideTo: 196 })
   },
   /** Звук подбрасывания монетки. */
   coin(): void {
+    if (!allow('coin', 900)) return
     for (let i = 0; i < 9; i++) {
       tone({ freq: 1400 + Math.random() * 600, dur: 0.05, type: 'sine', gain: 0.07, delay: i * 0.09 })
     }
   },
   /** Крутящаяся рулетка. */
   spin(): void {
+    if (!allow('spin', 1500)) return
     for (let i = 0; i < 16; i++) {
       const decay = 1 - i / 22
       tone({ freq: 700 + (i % 4) * 130, dur: 0.05, type: 'triangle', gain: 0.09 * decay, delay: i * 0.11 })
     }
   },
   whoosh(): void {
+    if (!allow('whoosh', 250)) return
     noise(0.35, 0.1, 700)
   },
   confettiPop(): void {
+    if (!allow('confettiPop', 250)) return
     noise(0.25, 0.16, 900)
     tone({ freq: 1200, dur: 0.1, type: 'sine', gain: 0.08, delay: 0.05 })
   },
   drumroll(): void {
+    if (!allow('drumroll', 700)) return
     for (let i = 0; i < 12; i++) {
       noise(0.05, 0.05 + (i / 24), 300, i * 0.06)
     }
