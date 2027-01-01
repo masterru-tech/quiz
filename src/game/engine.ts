@@ -86,20 +86,23 @@ export function removePlayerFromState(state: GameState, playerId: string): GameS
   const n = players.length
   let turn = state.turn
   if (idx < state.turn) {
-    turn -= 1
+    // выбыл игрок из уже пройденной части круга — сдвигаем индекс
+    turn = state.turn - 1
   } else if (idx === state.turn) {
-    // Активный игрок выбыл: ход получает следующий по направлению
-    turn = Math.min(state.turn, n - 1) === state.turn ? state.turn % n : state.turn
-    let guard = 0
-    while (players[turn % n].eliminated && guard < n) {
-      turn = (turn + state.direction + n) % n
-      guard++
-    }
+    // выбыл активный игрок: при движении вправо на его место сдвигается следующий,
+    // при реверсе — предыдущий
+    turn = state.direction === 1 ? idx % n : (idx - 1 + n) % n
   }
   turn = ((turn % n) + n) % n
+
+  // пропускаем выбывших
+  let guard = 0
+  while (players[turn].eliminated && guard < n) {
+    turn = (turn + state.direction + n) % n
+    guard++
+  }
   if (players[turn].eliminated) {
-    const alive = players.findIndex((p) => !p.eliminated)
-    turn = alive >= 0 ? alive : 0
+    turn = Math.max(0, players.findIndex((p) => !p.eliminated))
   }
   return { ...state, players, turn }
 }

@@ -10,7 +10,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "audio": "bash scripts/generate-audio.sh",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "smoke": "vite build --ssr src/smoke.tsx --outDir dist-ssr --logLevel error && node dist-ssr/smoke.js"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.2.5",
@@ -20,9 +21,11 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.13",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.1.13",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.1.13",
     "typescript": "~5.9.2",
     "vite": "^8.0.0"

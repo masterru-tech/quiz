@@ -162,7 +162,7 @@ export function PlayerChip({ player, active, onKick }: { player: Player; active:
           type="button"
           onClick={onKick}
           title="Исключить игрока"
-          className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/10 text-[11px] text-rose-300/70 opacity-0 transition-colors hover:border-rose-400/60 hover:bg-rose-500/15 hover:text-rose-200 group-hover:opacity-100 focus:opacity-100"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/10 bg-abyss/40 text-[11px] text-rose-300/60 transition-colors hover:border-rose-400/60 hover:bg-rose-500/15 hover:text-rose-200 focus-visible:border-rose-400/60"
         >
           ✕
         </button>

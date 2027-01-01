@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: audio-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   audio:
@@ -39,9 +39,6 @@ jobs:
 
       - name: Check ffmpeg
         run: ffmpeg -version | head -1
-
-      - name: Probe edge-tts
-        run: python3 scripts/tts_probe.py || true
 
       - name: Generate clips
         run: python3 scripts/generate_audio.py --force

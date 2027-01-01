@@ -66,7 +66,10 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
       allin: 'allin',
     }
     playVoice(voiceMap[chaos])
-    const t = window.setTimeout(() => setPhase(chaos === 'coin' || chaos === 'boxes' || chaos === 'roulette' || chaos === 'allin' || chaos === 'hand' ? 'choice' : 'anim'), 200)
+    const t = window.setTimeout(
+      () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist'].includes(chaos) ? 'choice' : 'anim'),
+      200,
+    )
     timers.current.push(t)
     return () => window.clearTimeout(t)
   }, [chaos])
@@ -82,24 +85,27 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
 
   useEffect(() => {
     if (phase !== 'anim') return
-    if (chaos === 'tax' || chaos === 'reverse' || chaos === 'heist') {
-      const t = window.setTimeout(() => {
-        if (chaos === 'heist') sfx.drumroll()
-        else if (chaos === 'reverse') sfx.whoosh()
-        else sfx.plus()
-        onResolve({})
-      }, chaos === 'heist' ? 900 : 500)
+    if (chaos === 'heist') {
+      sfx.drumroll()
+      const t = window.setTimeout(() => onResolve({}), 900)
       timers.current.push(t)
       return () => window.clearTimeout(t)
     }
-    if (chaos === 'roulette') {
-      sfx.spin()
-      setSpinDeg(2880 + Math.floor(Math.random() * 360))
-      const t = window.setTimeout(() => onResolve({}), 3500)
+    if (chaos === 'tax' || chaos === 'reverse') {
+      const t = window.setTimeout(() => onResolve({}), 500)
       timers.current.push(t)
       return () => window.clearTimeout(t)
     }
   }, [phase, chaos, onResolve])
+
+  /** Запуск вращения рулетки (по кнопке). */
+  function spinRoulette() {
+    sfx.spin()
+    setSpinDeg(2880 + Math.floor(Math.random() * 360))
+    setPhase('anim')
+    const t = window.setTimeout(() => onResolve({}), 3500)
+    timers.current.push(t)
+  }
 
   // Озвучка результата
   useEffect(() => {
@@ -146,15 +152,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     setAllinPick(choice)
     setPhase('anim')
     sfx.drumroll()
-    const t = window.setTimeout(
-      () => {
-        // Для «Ва-банка» исход определяется здесь: +800 или −300
-        const win = Math.random() < 0.5
-        const override = choice === 'safe' ? 300 : win ? 800 : -300
-        onResolve({ allinChoice: choice, boxIndexOverride: override } as never)
-      },
-      1400,
-    )
+    const t = window.setTimeout(() => onResolve({ allinChoice: choice }), 1400)
     timers.current.push(t)
   }
 
@@ -330,6 +328,15 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
                 <span className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-2 py-1">Обнуление до 0</span>
                 <span className="rounded-lg border border-gold-300/30 bg-gold-300/10 px-2 py-1">Обмен с лидером</span>
               </div>
+              {phase === 'choice' && !outcome && (
+                <button
+                  type="button"
+                  onClick={spinRoulette}
+                  className="rounded-2xl border border-gold-300/60 bg-gradient-to-r from-gold-300/20 to-rose-500/15 px-8 py-3.5 font-display text-lg font-bold text-gold-200 transition-all hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(242,201,76,0.4)]"
+                >
+                  Крутить рулетку
+                </button>
+              )}
               {phase === 'anim' && !outcome && <p className="text-sm text-ice/70">Рулетка крутится…</p>}
             </div>
           )}
@@ -367,8 +374,26 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
             </div>
           )}
 
-          {/* ТАКС / РЕВЕРС / ОГРАБЛЕНИЕ — автоматические */}
-          {['tax', 'reverse', 'heist'].includes(chaos) && !outcome && (
+          {/* ТАКС / РЕВЕРС / ОГРАБЛЕНИЕ — запускаются кнопкой */}
+          {['tax', 'reverse', 'heist'].includes(chaos) && !outcome && phase === 'choice' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (chaos === 'tax') sfx.plus()
+                else if (chaos === 'reverse') sfx.whoosh()
+                else sfx.drumroll()
+                setPhase('anim')
+                const t = window.setTimeout(() => onResolve({}), chaos === 'heist' ? 1100 : 700)
+                timers.current.push(t)
+              }}
+              className="rounded-2xl border border-rose-300/60 bg-gradient-to-r from-rose-500/20 to-gold-300/15 px-8 py-3.5 font-display text-lg font-bold text-rose-100 transition-all hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(251,113,133,0.35)]"
+            >
+              {chaos === 'tax' && 'Проверить баланс'}
+              {chaos === 'reverse' && 'Развернуть очередь'}
+              {chaos === 'heist' && 'Начать ограбление'}
+            </button>
+          )}
+          {['tax', 'reverse', 'heist'].includes(chaos) && !outcome && phase !== 'choice' && (
             <p className="text-sm text-ice/70">
               {chaos === 'tax' && 'Проверяем баланс…'}
               {chaos === 'reverse' && 'Разворачиваем очередь…'}
@@ -410,6 +435,17 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
           )}
 
           {/* Подсказка о механике */}
+          {!outcome && phase === 'choice' && chaos === 'reverse' && (
+            <p className="max-w-md text-sm text-ice/70">
+              Очередь развернётся в обратную сторону: следующий ход сделает сосед слева. Тебе —{' '}
+              <span className="font-bold text-emerald-300">+150 очков</span>.
+            </p>
+          )}
+          {!outcome && phase === 'choice' && chaos === 'heist' && (
+            <p className="max-w-md text-sm text-ice/70">
+              Каждый соперник отдаст по 100 очков (в пределах своего баланса), и весь фонд достанется тебе!
+            </p>
+          )}
           {!outcome && phase === 'choice' && chaos === 'tax' && (
             <p className="max-w-md text-sm text-ice/70">
               {player.score > 1000

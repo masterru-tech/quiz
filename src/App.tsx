@@ -18,6 +18,7 @@ import Board, { PlayerChip } from './components/Board'
 import QuestionStage from './components/QuestionStage'
 import DoubleChoice from './components/DoubleChoice'
 import ChaosStage from './components/ChaosStage'
+import MysteryStage from './components/MysteryStage'
 import FinalScreen from './components/FinalScreen'
 import { BackgroundOrnaments, Host, LightMotes, useSpeaking } from './ui/Ornaments'
 import { playVoice, stopVoice } from './audio/voice'
@@ -36,6 +37,7 @@ export default function App() {
   const [muted, setMutedState] = useState(false)
   const [confirmKick, setConfirmKick] = useState<Player | null>(null)
   const [scored, setScored] = useState(false)
+  const scoringRef = useRef(false)
   const [timerKey, setTimerKey] = useState(0)
   const speaking = useSpeaking()
   const [toast, setToast] = useState<string | null>(null)
@@ -74,6 +76,7 @@ export default function App() {
   const startGame = useCallback((players: Player[]) => {
     unlockAudio()
     const fresh = createInitialState(players)
+    scoringRef.current = false
     setState(fresh)
     setScored(false)
     setTimerKey((k) => k + 1)
@@ -228,6 +231,8 @@ export default function App() {
   const applyScore = useCallback(
     (correct: boolean) => {
       if (!state || !state.current) return
+      if (scoringRef.current) return
+      scoringRef.current = true
       const cur = state.current
       const player = state.players[state.turn]
       const mult = cur.kind === 'double' && cur.multiplier === 2 ? 2 : 1
@@ -266,9 +271,11 @@ export default function App() {
       window.setTimeout(() => {
         const advanced = advanceTurn(next)
         if (allCellsUsed(advanced)) {
+          scoringRef.current = false
           setState({ ...advanced, phase: 'final' })
           return
         }
+        scoringRef.current = false
         setState(advanced)
         setScored(false)
         if (advanced.phase === 'board') {
@@ -282,7 +289,12 @@ export default function App() {
 
   /** Разрешение события «Колеса хаоса». */
   const resolveEvent = useCallback(
-    (opts: { coinPick?: 'heads' | 'tails'; boxIndex?: number; targetId?: string; allinChoice?: 'safe' | 'risk' }) => {
+    (opts: {
+      coinPick?: 'heads' | 'tails'
+      boxIndex?: number
+      targetId?: string
+      allinChoice?: 'safe' | 'risk'
+    }) => {
       if (!state || !state.current) return
       const cur = state.current
       const player = state.players[state.turn]
@@ -518,7 +530,16 @@ export default function App() {
               <DoubleChoice current={current} player={active} onChoose={chooseMultiplier} />
             )}
 
-            {isEvent && current && active && (
+            {isEvent && current && active && current.kind === 'mystery' && current.outcome && (
+              <MysteryStage
+                current={current}
+                player={active}
+                outcome={current.outcome}
+                onContinue={continueAfterEvent}
+              />
+            )}
+
+            {isEvent && current && active && current.kind !== 'mystery' && (
               <ChaosStage
                 state={state}
                 current={current}
