@@ -1,8 +1,11 @@
 name: Generate host audio
 
-# Генерирует все реплики ведущего через edge-tts (ru-RU-DmitryNeural)
-# и коммитит готовые mp3 в public/audio.
-# Запускается вручную (Actions → Run workflow) или при изменении текстов реплик.
+# Генерирует все реплики ведущего через edge-tts (ru-RU-DmitryNeural):
+#   * 54 короткие реплики  -> public/audio/<key>.mp3
+#   * 40 текстов вопросов  -> public/audio/q/<id>.mp3
+# Работает порциями и коммитит прогресс после каждой порции, поэтому
+# даже при обрыве связи готовые файлы не теряются (повторный запуск
+# догенерирует только отсутствующие).
 on:
   workflow_dispatch:
     inputs:
@@ -27,7 +30,7 @@ concurrency:
 jobs:
   audio:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,37 +50,43 @@ jobs:
           fi
           ffmpeg -version | head -1
 
-      - name: Install npm deps (для извлечения текстов вопросов)
-        timeout-minutes: 5
+      - name: Install npm deps and extract question texts
+        timeout-minutes: 6
         run: |
           npm ci --no-audit --no-fund
           npm run questions
 
-      - name: Generate clips
-        timeout-minutes: 32
+      - name: Generate clips in chunks with commits
+        timeout-minutes: 36
         run: |
-          if [ "${{ inputs.force }}" = "true" ]; then
-            python3 scripts/generate_audio.py --force --workers 3
-          else
-            python3 scripts/generate_audio.py --workers 3
-          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          FORCE=""
+          if [ "${{ inputs.force }}" = "true" ]; then FORCE="--force"; fi
+
+          for pass in 1 2 3 4 5 6; do
+            set +e
+            python3 scripts/generate_audio.py $FORCE --workers 2 --limit 16
+            code=$?
+            set -e
+            git add public/audio scripts/question_lines.json
+            if ! git diff --cached --quiet; then
+              git commit -q -m "chore(audio): host voice clips (pass ${pass})"
+              git push -q origin "HEAD:${GITHUB_REF_NAME}"
+              echo "committed pass ${pass}"
+            else
+              echo "nothing new in pass ${pass}"
+            fi
+            if [ "$code" = "0" ]; then
+              echo "all clips generated on pass ${pass}"
+              break
+            fi
+            sleep 5
+          done
 
       - name: Show result
         if: always()
         run: |
-          count=$(ls public/audio/*.mp3 2>/dev/null | wc -l)
-          echo "mp3 files: $count"
+          echo "mp3 files: $(ls public/audio/*.mp3 2>/dev/null | wc -l)"
+          echo "question clips: $(ls public/audio/q/*.mp3 2>/dev/null | wc -l)"
           du -sh public/audio || true
-
-      - name: Commit audio
-        if: always()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/audio scripts/question_lines.json
-          if git diff --cached --quiet; then
-            echo "no changes"
-          else
-            git commit -m "chore(audio): regenerate host voice clips"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi

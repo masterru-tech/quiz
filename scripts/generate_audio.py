@@ -101,8 +101,11 @@ def load_lines() -> dict[str, str]:
     return lines
 
 
-async def main(force: bool, workers: int) -> int:
+async def main(force: bool, workers: int, limit: int = 0) -> int:
     lines = load_lines()
+    if limit > 0:
+        # Обрабатываем только часть реплик за запуск: остальные подхватит следующий проход.
+        lines = dict(list(lines.items())[:limit])
     os.makedirs(OUTDIR, exist_ok=True)
     os.makedirs(os.path.join(OUTDIR, 'q'), exist_ok=True)
     tmpdir = tempfile.mkdtemp()
@@ -133,6 +136,7 @@ async def main(force: bool, workers: int) -> int:
             results.append(res)
             print(f'{res[1]:<6} {k}', flush=True)
 
+    print(f'::notice title=audio-progress::готово {sum(1 for _, s in results if s == "ok")} из {len(lines)}')
     ok = sum(1 for _, s in results if s == 'ok')
     skipped = sum(1 for _, s in results if s == 'skip')
     failed = [(k, s) for k, s in results if s.startswith('fail')]
@@ -146,9 +150,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--force', action='store_true', help='перегенерировать все файлы')
     parser.add_argument('--workers', type=int, default=3, help='число параллельных запросов')
+    parser.add_argument('--limit', type=int, default=0, help='сколько реплик обработать за запуск (0 — все)')
     args = parser.parse_args()
     try:
-        sys.exit(asyncio.run(main(args.force, args.workers)))
+        sys.exit(asyncio.run(main(args.force, args.workers, args.limit)))
     except SystemExit:
         raise
     except Exception:  # noqa: BLE001
