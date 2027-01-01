@@ -154,3 +154,13 @@ test('таймер передачи хода отменяется при иск�
   const newGameBlock = app.slice(app.indexOf('const newGame'), app.indexOf('const toggleMute'))
   assert.match(newGameBlock, /clearHandoff\(\)/, 'в newGame должен отменяться таймер передачи хода')
 })
+
+test('стартовый экран не спойлерит ячейки «НЕ ОТКРЫВАТЬ!»', () => {
+  const setup = read('src/components/SetupScreen.tsx')
+  // На старте не раскрываем, что внутри бонусных ячеек — это сюрприз.
+  assert.equal(setup.includes('НЕ ОТКРЫВАТЬ'), false, 'на старте не должно быть упоминания «НЕ ОТКРЫВАТЬ!»')
+  assert.equal(/[−]\s*400|\+\s*200/.test(setup), false, 'на старте не должно быть подсказки про +200 / −400')
+  // Сами ячейки на поле остаются.
+  assert.match(read('src/components/Board.tsx'), /НЕ ОТКРЫВАТЬ!/)
+  assert.match(read('src/content/index.ts'), /bonus:\s*-400/)
+})

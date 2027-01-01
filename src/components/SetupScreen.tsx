@@ -211,9 +211,6 @@ export default function SetupScreen({ onStart }: { onStart: (players: Player[]) 
                 <span className="text-gold-300">◆</span> Очки начисляются после показа правильного ответа.
               </li>
               <li className="flex gap-2">
-                <span className="text-gold-300">◆</span> Две ячейки «НЕ ОТКРЫВАТЬ!»: +200 или −400.
-              </li>
-              <li className="flex gap-2">
                 <span className="text-gold-300">◆</span> В колонке «Колесо хаоса» — сюрпризы без вопросов.
               </li>
             </ul>
