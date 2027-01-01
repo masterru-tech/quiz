@@ -4,38 +4,20 @@ on:
     paths: ['.github/workflows/_probe.yml']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
       - name: Diag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          {
-            echo "=== GET pages"
-            curl -s -w "\nHTTP:%{http_code}\n" -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/${{ github.repository }}/pages
-            echo "=== PUT pages"
-            curl -s -w "\nHTTP:%{http_code}\n" -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/${{ github.repository }}/pages -d '{"build_type":"workflow"}'
-            echo "=== configure-pages"
-            echo "done"
-          } > diag.txt 2>&1 || true
+          echo "::error title=GETPAGES::$(curl -s -w ' HTTP:%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/${{ github.repository }}/pages | tr '\n' ' ')"
+          echo "::error title=POSTPAGES::$(curl -s -w ' HTTP:%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/${{ github.repository }}/pages -d '{"build_type":"workflow"}' | tr '\n' ' ')"
       - uses: actions/configure-pages@v5
         continue-on-error: true
         with:
           enablement: true
-        id: cp
-      - name: Record
-        run: |
-          echo "configure-pages outcome: ${{ steps.cp.outcome }}"
-          cat diag.txt
-          { echo "--- configure-pages outcome: ${{ steps.cp.outcome }}"; cat diag.txt; } > diag.txt
-      - name: Commit
-        run: |
-          git config user.email bot@arena.ai; git config user.name probe
-          git add diag.txt && git commit -m "diag" -q || true
-          git push -q origin HEAD:refs/heads/probe-diag --force
