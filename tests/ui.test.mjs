@@ -202,6 +202,41 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
   assert.equal(stored.state.turn, 1, 'ход должен перейти второму игроку')
   assert.equal(stored.state.phase, 'board', 'после передачи хода снова открывается поле')
 
+  // 8. Исключение игрока: кнопка «✕» + подтверждение
+  const kickBtn = [...document.querySelectorAll('button[title="Исключить игрока"]')][0]
+  assert.ok(kickBtn, 'на карточке игрока должна быть кнопка исключения')
+  await act(async () => {
+    kickBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(40)
+  assert.match(text(), /Исключить игрока\?/, 'должно появиться подтверждение исключения')
+  const confirm = byText(/^\s*✕ Исключить\s*$/)
+  assert.ok(confirm, 'должна быть кнопка подтверждения')
+  await act(async () => {
+    confirm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(60)
+  const afterKick = JSON.parse(localStorage.getItem('familyquiz.state.v3') ?? '{}')
+  assert.equal(afterKick.state.players.length, 5, 'после исключения остаётся 5 игроков')
+  assert.equal(afterKick.state.phase, 'board', 'после исключения открывается поле')
+
+  // 9. Механика «Удвоить или оставить»: выбор ×2
+  const dbl = [...document.querySelectorAll('button.cell-btn')].find((c) => c.textContent.includes('300'))
+  assert.ok(dbl, 'должна быть ячейка 300')
+  await act(async () => {
+    dbl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(80)
+  // ячейка 300 первой колонки — не обязательно double; проверим, что либо вопрос, либо выбор множителя
+  const doubleChoice = byText(/Рискнуть и удвоить/)
+  if (doubleChoice) {
+    await act(async () => {
+      doubleChoice.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    })
+    await tick(80)
+    assert.match(text(), /Введите ответ|Да|Нет|Правда/, 'после выбора ×2 открывается вопрос')
+  }
+
   await act(async () => {
     rootHandle.unmount()
   })

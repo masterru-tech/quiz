@@ -416,7 +416,15 @@ export default function App() {
       }
       sfx.click()
       playVoice('kick')
-      setState({ ...next, current: state.current })
+      // Если выбыл активный игрок или он был в вопросе — возвращаемся к полю
+      const wasActive = state.players[state.turn]?.id === playerId
+      setScored(false)
+      scoringRef.current = false
+      setState(
+        wasActive || state.current
+          ? { ...next, current: null, phase: 'board' }
+          : next,
+      )
       setConfirmKick(null)
     },
     [state, showToast],
