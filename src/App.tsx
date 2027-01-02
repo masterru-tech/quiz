@@ -434,7 +434,8 @@ export default function App() {
           },
         ],
       }
-      if (res.outcome.delta > 0) sfx.plus()
+      if (res.outcome.zeroAll) sfx.whoosh()
+      else if (res.outcome.delta > 0) sfx.plus()
       else if (res.outcome.delta < 0) sfx.minus()
       setState(next)
     },
