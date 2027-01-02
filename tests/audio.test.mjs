@@ -114,7 +114,7 @@ function freshManager() {
 
 const item = (key, extra = {}) => ({
   key,
-  url: `/audio/${key}.mp3?v=2`,
+  url: `/audio/${key}.mp3?v=3`,
   fallbackText: `текст ${key}`,
   ...extra,
 })
@@ -139,7 +139,7 @@ test('перед новой репликой предыдущая глушитс
   m.play(item('next'))
   assert.ok(el.pauseCalls > pauseBefore, 'pause() должен быть вызван')
   assert.equal(el.currentTime, 0, 'currentTime должен сброситься в 0')
-  assert.equal(el.src, '/audio/next.mp3?v=2', 'элемент должен играть новый файл')
+  assert.equal(el.src, '/audio/next.mp3?v=3', 'элемент должен играть новый файл')
 })
 
 test('stop() отменяет speechSynthesis (фолбэк) и сбрасывает элемент', () => {
@@ -164,17 +164,17 @@ test('в моменте звучит ровно одна реплика: цеп�
     { ...item('turn'), onEnd: () => calls.push('turn:end') },
   ])
   const el = instances[0]
-  assert.equal(el.src, '/audio/correct.mp3?v=2', 'сначала играет первая реплика')
+  assert.equal(el.src, '/audio/correct.mp3?v=3', 'сначала играет первая реплика')
   assert.equal(m.queued(), 2, 'две реплики ждут своей очереди')
   assert.equal(el.playCalls, 1, 'запущена ровно одна реплика')
 
   el.finish()
   assert.deepEqual(calls, ['correct:end'])
-  assert.equal(el.src, '/audio/next.mp3?v=2', 'вторая реплика стартует по onended')
+  assert.equal(el.src, '/audio/next.mp3?v=3', 'вторая реплика стартует по onended')
   assert.equal(el.playCalls, 2)
 
   el.finish()
-  assert.equal(el.src, '/audio/turn.mp3?v=2')
+  assert.equal(el.src, '/audio/turn.mp3?v=3')
   el.finish()
   assert.deepEqual(calls, ['correct:end', 'next:end', 'turn:end'])
   assert.equal(m.queued(), 0)
@@ -198,7 +198,7 @@ test('enqueue не дублирует реплику в очереди', () => {
   assert.equal(m.queued(), 1, 'дубликат в очереди не нужен')
   const el = instances[0]
   el.finish()
-  assert.equal(el.src, '/audio/next.mp3?v=2')
+  assert.equal(el.src, '/audio/next.mp3?v=3')
   el.finish()
   assert.equal(el.playCalls, 2, 'третьего запуска быть не должно')
 })
@@ -211,12 +211,12 @@ test('afterCurrent: вопрос встаёт в очередь после пр�
 
   // Озвучка вопроса не должна глушить приветствие колонки
   m.play(item('q:facts-100'), { afterCurrent: true })
-  assert.equal(el.src, '/audio/col1.mp3?v=2', 'приветствие колонки продолжает играть')
+  assert.equal(el.src, '/audio/col1.mp3?v=3', 'приветствие колонки продолжает играть')
   assert.equal(el.playCalls, 1, 'вопрос ещё не начался')
   assert.equal(m.queued(), 1)
 
   el.finish()
-  assert.equal(el.src, '/audio/q:facts-100.mp3?v=2', 'после onended стартует вопрос')
+  assert.equal(el.src, '/audio/q:facts-100.mp3?v=3', 'после onended стартует вопрос')
 })
 
 test('после stop() запланированные действия не «выстреливают»', () => {
@@ -293,7 +293,7 @@ test('похвала с именем: читается речью, если ру
     key: 'praise:p1:Молодчина, Аня!',
     fallbackText: 'Молодчина, Аня!',
     speechFirst: true,
-    url: '/audio/praise_0.mp3?v=2',
+    url: '/audio/praise_0.mp3?v=3',
   })
   assert.equal(synth.speakCalls, 1, 'фраза должна читаться речью')
   assert.deepEqual(spoken, ['Молодчина, Аня!'], 'в речи должно быть имя игрока')
@@ -307,10 +307,10 @@ test('похвала с именем: без русского голоса иг�
     key: 'praise:p1:Молодчина, Аня!',
     fallbackText: 'Молодчина, Аня!',
     speechFirst: true,
-    url: '/audio/praise_0.mp3?v=2',
+    url: '/audio/praise_0.mp3?v=3',
   })
   assert.equal(synth.speakCalls, 0, 'речью говорить нечем')
-  assert.equal(instances[0].src, '/audio/praise_0.mp3?v=2', 'должен играть mp3-фолбэк')
+  assert.equal(instances[0].src, '/audio/praise_0.mp3?v=3', 'должен играть mp3-фолбэк')
   assert.equal(instances[0].playCalls, 1)
 })
 

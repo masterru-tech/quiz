@@ -348,6 +348,29 @@ if (potTotal !== 700) failures.push(`«Банк для всех»: сумма д
 const potOther = pot.deltas.find((d) => d.id === 't5')
 if (!potOther || potOther.delta !== 50) failures.push('«Банк для всех»: соперник должен получить +50')
 
+// 14.1b «Разворот хода» (300): −500 активному и смена направления очереди
+const revState = {
+  ...many,
+  players: many.players.map((p, i) => ({ ...p, score: i === 0 ? 700 : 100 })),
+}
+const rev = resolveChaos(revState, 'reverse', 't0')
+if (rev.outcome.delta !== -500) failures.push(`«Разворот хода»: получено ${rev.outcome.delta}, ожидалось −500`)
+if (!rev.reverse) failures.push('«Разворот хода»: направление должно смениться')
+if (!rev.deltas.some((d) => d.id === 't0' && d.delta === -500)) {
+  failures.push('«Разворот хода»: у активного должно списаться 500')
+}
+// баланс может уходить в минус
+const revNeg = resolveChaos(
+  { ...revState, players: revState.players.map((p, i) => ({ ...p, score: i === 0 ? 200 : 100 })) },
+  'reverse',
+  't0',
+)
+if (revNeg.outcome.delta !== -500) failures.push('«Разворот хода»: в минус тоже списывается 500')
+// после разворота ход идёт в обратную сторону: с 0 к 12-му игроку
+const manyRev = { ...many, turn: 0, direction: -1 as 1 | -1 }
+const afterRev = advanceTurn(manyRev, -1)
+if (afterRev.turn !== 12) failures.push(`«Разворот хода»: следующий ход ${afterRev.turn}, ожидалось 12`)
+
 // 14.2 «Корона снимается»: 150 очков уходят от лидера к активному
 const crownState = {
   ...many,

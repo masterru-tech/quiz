@@ -2,10 +2,11 @@ import type { ChaosId, ChaosOutcome, GameState, Player } from '../types'
 import { ALL_CELL_IDS, MYSTERY_CELLS } from '../content'
 
 /**
- * Версия формата сохранения. Поднята до 5: в v4 поле было 6×8 (50 ячеек),
- * в v5 — 10×10 (100 ячеек) и 10 тем. Старые сохранения не должны ломать новую сетку.
+ * Версия формата сохранения. Поднята до 6: в v5 «Реверс хода» (300) давал +150,
+ * в v6 разворот очереди стоит −500 очков. Старые сохранения со старой
+ * трактовкой события не должны смешиваться с новой механикой.
  */
-export const STORAGE_VERSION = 5
+export const STORAGE_VERSION = 6
 
 /** Лимит игроков: от 2 до 13 человек. */
 export const MIN_PLAYERS = 2
@@ -225,11 +226,11 @@ export function resolveChaos(
     case 'reverse': {
       return {
         outcome: {
-          text: 'Реверс хода',
-          delta: 150,
-          detail: 'Направление очереди развернулось: следующий ход — у соседа слева. Тебе плюс 150 очков!',
+          text: 'Разворот хода',
+          delta: -500,
+          detail: 'Очередь развернулась в обратную сторону. Но за разворот придётся заплатить: минус 500 очков!',
         },
-        deltas: [{ id: actorId, delta: 150 }],
+        deltas: [{ id: actorId, delta: -500 }],
         reverse: true,
       }
     }
