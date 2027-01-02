@@ -315,11 +315,10 @@ test('цепочки реплик собраны через playVoiceChain', () 
   const app = read('src/App.tsx')
   assert.match(app, /playVoiceChain\(\['start', 'turn'\]/, '«Начинаем!» → «Твой ход!» — цепочкой')
   assert.match(app, /playVoiceChain\(\['next', 'turn'\]/, '«Ход переходит…» → «Твой ход!» — цепочкой')
-  assert.match(
-    app,
-    /playVoiceChain\(\[correct \? 'correct' : 'wrong', delta > 0 \? 'plus' : 'zero'\]/,
-    'реакция → «Очки начислены» — одной цепочкой',
-  )
+  // Реакция на верный ответ идёт сценарием: «верно» → похвала с именем → «очки».
+  assert.match(app, /playVoiceSequence\(\[/, 'верный ответ озвучивается сценарием из нескольких шагов')
+  assert.match(app, /\{ kind: 'praise', text: praiseFor\(praised\.name/, 'в сценарии есть персональная похвала')
+  assert.match(app, /playVoiceChain\(\['wrong', delta > 0 \? 'plus' : 'zero'\]\)/, 'неверный ответ — цепочкой')
   const final = read('src/components/FinalScreen.tsx')
   assert.match(final, /playVoiceChain\(\['final', 'winner', 'applause', 'thanks'\]\)/)
 })

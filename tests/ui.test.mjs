@@ -126,7 +126,7 @@ const text = () => document.body.textContent ?? ''
 const buttons = () => [...document.querySelectorAll('button')]
 const byText = (re) => buttons().find((b) => re.test(b.textContent ?? ''))
 
-test('сценарий: старт → поле 50 ячеек → вопрос → показ ответа → начисление очков', async () => {
+test('сценарий: старт → поле 10×10 → вопрос → показ ответа → начисление очков', async () => {
   const container = document.getElementById('root')
   let rootHandle
   await act(async () => {
@@ -170,12 +170,23 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
   })
   await tick(80)
 
-  // 4. Поле: 50 ячеек, 6 колонок, «НЕ ОТКРЫВАТЬ!»
+  // 4. Поле: 10×10 (100 ячеек) + «НЕ ОТКРЫВАТЬ!»
   assert.match(text(), /Необычные факты/)
   assert.match(text(), /Колесо хаоса/)
   assert.match(text(), /НЕ ОТКРЫВАТЬ!/)
   const cells = [...document.querySelectorAll('button.cell-btn')]
-  assert.equal(cells.length, 50, `на поле должно быть 50 ячеек, найдено ${cells.length}`)
+  assert.equal(cells.length, 102, `на поле должно быть 102 ячейки (100 + 2 бонусных), найдено ${cells.length}`)
+
+  // 4b. Проверяем сетку 10×10: 10 колонок, уровни до 1000, новые темы
+  assert.match(text(), /Кино и мультфильмы/, 'на поле должна быть тема «Кино и мультфильмы»')
+  assert.match(text(), /Книги и сказки/, 'на поле должна быть тема «Книги и сказки»')
+  assert.match(text(), /Наука и изобретения/, 'на поле должна быть тема «Наука и изобретения»')
+  const boardCells = [...document.querySelectorAll('button.cell-btn')]
+  assert.ok(boardCells.some((c) => c.textContent.includes('1000')), 'должна быть ячейка со стоимостью 1000')
+  assert.ok(boardCells.some((c) => c.textContent.includes('900')), 'должна быть ячейка со стоимостью 900')
+  const grid = document.querySelector('.grid-rows-10')
+  assert.ok(grid, 'сетка поля должна быть 10 рядов')
+  assert.match(grid.className, /grid-cols-10/, 'сетка поля должна быть 10 колонок')
 
   // 5. Открываем ячейку «Необычные факты 100» (choice-вопрос)
   const fact100 = cells.find((c) => c.textContent.includes('100') && c.closest('div'))
@@ -209,12 +220,12 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
     plus.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
   })
   await tick(120)
-  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v5') ?? '{}')
   assert.equal(stored.state.players[0].score, 100, 'очки должны начислиться сразу после «Засчитать»')
 
   // ждём передачу хода
   await tick(2300)
-  stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+  stored = JSON.parse(localStorage.getItem('familyquiz.state.v5') ?? '{}')
   assert.ok(stored.state, 'состояние должно сохраняться в localStorage')
   assert.equal(stored.state.players[0].score, 100, 'первому игроку должно начислиться 100 очков')
   assert.equal(stored.state.turn, 1, 'ход должен перейти второму игроку')
@@ -234,7 +245,7 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
     confirm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
   })
   await tick(60)
-  const afterKick = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+  const afterKick = JSON.parse(localStorage.getItem('familyquiz.state.v5') ?? '{}')
   assert.equal(afterKick.state.players.length, 5, 'после исключения остаётся 5 игроков')
   assert.equal(afterKick.state.phase, 'board', 'после исключения открывается поле')
 
@@ -321,8 +332,8 @@ test('13 игроков: поля добавляются до 13, партия �
   await tick(80)
 
   // 3. Партия на 13 игроков: поле, все игроки в панели
-  assert.equal([...document.querySelectorAll('button.cell-btn')].length, 50, 'поле из 50 ячеек')
-  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+  assert.equal([...document.querySelectorAll('button.cell-btn')].length, 102, 'поле из 100 ячеек + 2 бонусных')
+  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v5') ?? '{}')
   assert.equal(stored.state.players.length, 13, 'в состоянии должно быть 13 игроков')
   const chips = [...document.querySelectorAll('button[title="Исключить игрока"]')]
   assert.equal(chips.length, 13, 'в панели должно быть 13 карточек игроков')
@@ -357,7 +368,7 @@ test('13 игроков: поля добавляются до 13, партия �
     })
     await tick(120)
     await tick(2300)
-    stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+    stored = JSON.parse(localStorage.getItem('familyquiz.state.v5') ?? '{}')
     assert.equal(stored.state.turn, 1, 'после хода первого игрока ход переходит второму')
     assert.equal(stored.state.phase, 'board', 'после передачи хода открывается поле')
   }
@@ -374,7 +385,7 @@ test('13 игроков: поля добавляются до 13, партия �
     confirm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
   })
   await tick(60)
-  stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+  stored = JSON.parse(localStorage.getItem('familyquiz.state.v5') ?? '{}')
   assert.equal(stored.state.players.length, 12, 'после исключения остаётся 12 игроков')
   assert.ok(stored.state.turn < 12, 'индекс хода должен остаться внутри списка из 12')
   assert.equal(stored.state.phase, 'board', 'после исключения открывается поле')

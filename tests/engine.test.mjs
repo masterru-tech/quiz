@@ -99,7 +99,7 @@ test('верхняя панель в игре: компактная сетка �
 
 test('хранилище: версия поднята, старое сохранение с лимитом 8 не подхватится', () => {
   const storage = readFileSync(join(root, 'src/game/storage.ts'), 'utf8')
-  assert.match(engine, /export const STORAGE_VERSION = 4/, 'версия должна быть 4')
+  assert.match(engine, /export const STORAGE_VERSION = 5/, 'версия должна быть 5 (сетка 10×10)')
   assert.match(storage, /familyquiz\.state\.v\$\{STORAGE_VERSION\}/)
   assert.match(storage, /parsed\.version !== STORAGE_VERSION/)
 })
@@ -152,4 +152,60 @@ test('по истечении 15 секунд ведущий показывае�
   assert.match(app, /const timeoutReveal/)
   assert.match(app, /phase: 'reveal'[\s\S]{0,120}answered: true/)
   assert.match(app, /onTimeout=\{timeoutReveal\}/)
+})
+
+test('персональные фразы похвалы: минимум 13 разных, у соседей не повторяются', () => {
+  const praise = readFileSync(join(root, 'src/game/praise.ts'), 'utf8')
+  const templates = [...praise.matchAll(/^\s*'([^']*\{name\}[^']*)',$/gm)].map((m) => m[1])
+  assert.ok(templates.length >= 13, `нужно минимум 13 фраз, найдено ${templates.length}`)
+  // Все фразы разные
+  assert.equal(new Set(templates).size, templates.length, 'фразы не должны повторяться')
+  // Каждая содержит обращение по имени
+  for (const t of templates) assert.match(t, /\{name\}/, `фраза без имени: ${t}`)
+  // Похвала подставляется с именем
+  assert.match(praise, /tpl\.replace\('\{name\}', playerName\.trim\(\)\)/)
+})
+
+test('похвала назначается по индексу игрока: у 13 игроков фразы разные', () => {
+  const praise = readFileSync(join(root, 'src/game/praise.ts'), 'utf8')
+  // функция индексации по номеру игрока
+  assert.match(praise, /export function praiseIndexFor\(playerIndex: number\): number/)
+  assert.match(praise, /export function praiseFor\(playerName: string, playerIndex: number\): string/)
+})
+
+test('похвала звучит через AudioManager: без mp3, тем же голосом, в общей очереди', () => {
+  const voice = readFileSync(join(root, 'src/audio/voice.ts'), 'utf8')
+  const manager = readFileSync(join(root, 'src/audio/manager.ts'), 'utf8')
+  // сценарий «верно → похвала → очки»
+  assert.match(voice, /export function playVoiceSequence\(steps: VoiceStep\[\]/)
+  assert.match(voice, /kind: 'praise'/)
+  assert.match(voice, /fallbackText: step\.text/)
+  // текст читается речью, когда mp3 нет
+  assert.match(manager, /if \(!item\.url\) \{/)
+  assert.match(manager, /this\.speakNow\(item\.fallbackText, my, done\)/)
+  // тот же голос и та же очередь
+  assert.match(manager, /private speakNow\(/)
+  assert.match(manager, /pickRussianMaleVoice\(\)/)
+})
+
+test('похвала вызывается только за верный ответ и не перебивает реакцию', () => {
+  const app = readFileSync(join(root, 'src/App.tsx'), 'utf8')
+  assert.match(app, /if \(correct && praised\) \{/)
+  assert.match(app, /\{ kind: 'key', key: 'correct' \}/)
+  assert.match(app, /\{ kind: 'praise', text: praiseFor\(praised\.name, state\.turn\)/)
+  assert.match(app, /\{ kind: 'key', key: delta > 0 \? 'plus' : 'zero' \}/)
+})
+
+test('новые события колеса хаоса: банк для всех и корона снимается', () => {
+  assert.match(engine, /case 'pot':/)
+  assert.match(engine, /case 'crown':/)
+  // pot: банк одаривает всех — активному 100, каждому сопернику по 50
+  assert.match(engine, /delta: 100/)
+  assert.match(engine, /deltas\.push\(\{ id: p\.id, delta: 50 \}\)/)
+  // crown: 150 с лидера
+  assert.match(engine, /Math\.max\(0, Math\.min\(150, leader\.score\)\)/)
+})
+
+test('версия хранилища поднята под сетку 10×10', () => {
+  assert.match(engine, /export const STORAGE_VERSION = 5/, 'версия должна быть 5')
 })

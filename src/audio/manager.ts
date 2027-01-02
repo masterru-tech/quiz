@@ -15,8 +15,8 @@
 export type VoiceItem = {
   /** Логический ключ реплики (для дедупликации). */
   key: string
-  /** URL mp3. */
-  url: string
+  /** URL mp3. Нет url — реплика читается речью браузера (текст с именем игрока). */
+  url?: string
   /** Текст для фолбэка через speechSynthesis (если mp3 недоступен). */
   fallbackText?: string
   /** Колбэк по завершении реплики (или сразу при ошибке/отмене). */
@@ -313,14 +313,6 @@ export class AudioManager {
     this.lastKeyAt = Date.now()
     this.playCount += 1
 
-    if (!el) {
-      // Нет аудио-элемента (SSR) — сразу передаём ход дальше.
-      this.current = null
-      item.onEnd?.()
-      this.runNext()
-      return
-    }
-
     let settled = false
     const done = () => {
       if (settled || my !== this.token) return
@@ -328,6 +320,22 @@ export class AudioManager {
       this.current = null
       item.onEnd?.()
       this.runNext()
+    }
+
+    // Реплика без файла (например, похвала с именем игрока): читаем речью
+    // того же ведущего — через тот же токен и ту же очередь, без наложений.
+    if (!item.url) {
+      if (item.fallbackText && this.speakNow(item.fallbackText, my, done)) return
+      done()
+      return
+    }
+
+    if (!el) {
+      // Нет аудио-элемента (SSR) — сразу передаём ход дальше.
+      this.current = null
+      item.onEnd?.()
+      this.runNext()
+      return
     }
 
     el.onplaying = () => {
@@ -359,12 +367,55 @@ export class AudioManager {
     }
   }
 
+  /**
+   * Читает текст речью ведущего (тот же мужской русский голос).
+   * Используется для персональных фраз с именами игроков: имя приходит из
+   * пользовательского ввода, поэтому готового mp3 для него нет.
+   * Работает через ту же очередь и тот же токен — наложений нет.
+   */
+  private speakNow(text: string, my: number, done: () => void): boolean {
+    return this.speakWithVoice(text, my, done, true)
+  }
+
   /** Фолбэк на мужской русский голос браузера (только если mp3 не заиграл). */
   private speakFallback(text: string, my: number, done: () => void): boolean {
+    return this.speakWithVoice(text, my, done, false)
+  }
+
+  private speakWithVoice(text: string, my: number, done: () => void, allowAnyRu: boolean): boolean {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false
-    const voice = pickRussianMaleVoice()
-    if (!voice) return false
     const synth = window.speechSynthesis
+    let voice = pickRussianMaleVoice()
+    // Для персональных фраз допустим любой русский голос, если мужского нет:
+    // лучше произнести имя, чем промолчать.
+    if (!voice && allowAnyRu) {
+      voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith('ru')) ?? null
+    }
+    // Голоса в браузере подгружаются асинхронно: если список ещё пуст,
+    // ждём события voiceschanged и только потом читаем фразу.
+    if (!voice && !synth.getVoices().length && typeof window.addEventListener === 'function') {
+      const startedAt = Date.now()
+      const onVoices = () => {
+        window.removeEventListener('voiceschanged', onVoices)
+        if (my !== this.token) return
+        if (Date.now() - startedAt > 1500) {
+          done()
+          return
+        }
+        if (!this.speakWithVoice(text, my, done, allowAnyRu)) done()
+      }
+      window.addEventListener('voiceschanged', onVoices)
+      // Страховка: если события так и не будет, не подвешиваем очередь.
+      this.schedule(1500, () => {
+        window.removeEventListener('voiceschanged', onVoices)
+        if (my === this.token) {
+          this.setSpeaking(false)
+          done()
+        }
+      })
+      return true
+    }
+    if (!voice) return false
     try {
       synth.cancel()
     } catch {

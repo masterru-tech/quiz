@@ -2,10 +2,10 @@ import type { ChaosId, ChaosOutcome, GameState, Player } from '../types'
 import { ALL_CELL_IDS, MYSTERY_CELLS } from '../content'
 
 /**
- * Версия формата сохранения. Поднята до 4: в v3 действовал лимит 8 игроков,
- * старые сохранения не должны ломать новую логику на 13 игроков.
+ * Версия формата сохранения. Поднята до 5: в v4 поле было 6×8 (50 ячеек),
+ * в v5 — 10×10 (100 ячеек) и 10 тем. Старые сохранения не должны ломать новую сетку.
  */
-export const STORAGE_VERSION = 4
+export const STORAGE_VERSION = 5
 
 /** Лимит игроков: от 2 до 13 человек. */
 export const MIN_PLAYERS = 2
@@ -337,6 +337,48 @@ export function resolveChaos(
         deltas: [
           { id: actorId, delta: leader.score - actor.score },
           { id: leader.id, delta: actor.score - leader.score },
+        ],
+      }
+    }
+    case 'pot': {
+      // «Банк для всех»: банк открывается и одаривает всю компанию —
+      // активному 100 очков, каждому сопернику по 50.
+      const deltas: ScoreDelta[] = [{ id: actorId, delta: 100 }]
+      for (const p of others) deltas.push({ id: p.id, delta: 50 })
+      return {
+        outcome: {
+          text: 'Банк для всех',
+          delta: 100,
+          detail: `Банк открылся для всех: тебе 100 очков, а каждый из ${others.length} соперников получает по 50!`,
+        },
+        deltas,
+      }
+    }
+    case 'crown': {
+      // «Корона снимается»: у нынешнего лидера забирают 150 очков (или всё, что есть),
+      // и они переходят активному игроку.
+      const leader = leaderOf(state)
+      if (!leader || leader.id === actorId) {
+        return {
+          outcome: {
+            text: 'Корона уже твоя!',
+            delta: 0,
+            detail: 'Ты и так лидер — корону снимать не с кого. Очки не меняются.',
+          },
+          deltas: [],
+        }
+      }
+      const take = Math.max(0, Math.min(150, leader.score))
+      return {
+        outcome: {
+          text: `Корона снимается: ${leader.name}`,
+          delta: take,
+          others: [{ id: leader.id, delta: -take }],
+          detail: `Корона снимается с лидера ${leader.name}: ${take} очков переходят тебе!`,
+        },
+        deltas: [
+          { id: actorId, delta: take },
+          { id: leader.id, delta: -take },
         ],
       }
     }
