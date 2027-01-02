@@ -132,7 +132,7 @@ export default function FinalScreen({ state, onNewGame }: Props) {
           {/* Таблица всех участников */}
           <section className="glass overflow-hidden rounded-3xl p-4 sm:p-5">
             <h2 className="mb-3 font-display text-lg text-gold-300">Итоговая таблица</h2>
-            <div className="scrollbar-thin max-h-[320px] overflow-y-auto pr-1">
+            <div className="scrollbar-thin max-h-[min(42vh,420px)] overflow-y-auto pr-1">
               <table className="w-full text-left text-sm">
                 <thead className="text-[11px] uppercase tracking-wider text-ice/45">
                   <tr>

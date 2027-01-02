@@ -2,15 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BackgroundOrnaments, Host, LightMotes, preloadHostFrames, useSpeaking } from '../ui/Ornaments'
 import { playVoice, stopVoice, stopVoiceSoon } from '../audio/voice'
 import { sfx, unlockAudio } from '../audio/sfx'
-import { uid } from '../game/engine'
+import { MAX_PLAYERS, MIN_PLAYERS, uid } from '../game/engine'
 import type { Player } from '../types'
 
 const DEFAULT_COUNT = 6
-const MIN_PLAYERS = 2
-const MAX_PLAYERS = 8
 
-const SUGGESTIONS = ['Мама', 'Папа', 'Бабушка', 'Дедушка', 'Аня', 'Миша', 'Соня', 'Тимур']
+const SUGGESTIONS = [
+  'Мама', 'Папа', 'Бабушка', 'Дедушка', 'Аня', 'Миша', 'Соня', 'Тимур',
+  'Оля', 'Костя', 'Лиза', 'Дима', 'Катя', 'Никита', 'Вера', 'Артём',
+  'Полина', 'Лёша', 'Марина', 'Серёжа',
+]
 
+/** Цвета аватаров: 13 разных, чтобы даже большой компании было не запутаться. */
 const AVATAR_COLORS = [
   'from-sky-400 to-teal-500',
   'from-amber-300 to-orange-500',
@@ -20,6 +23,11 @@ const AVATAR_COLORS = [
   'from-cyan-300 to-blue-500',
   'from-lime-300 to-emerald-500',
   'from-yellow-300 to-amber-600',
+  'from-fuchsia-400 to-purple-600',
+  'from-teal-300 to-cyan-600',
+  'from-orange-400 to-red-600',
+  'from-indigo-400 to-sky-600',
+  'from-pink-400 to-rose-600',
 ]
 
 type Row = { id: string; name: string }
@@ -116,7 +124,7 @@ export default function SetupScreen({ onStart }: { onStart: (players: Player[]) 
             <span className="text-gold-gradient">СЕМЕЙНЫЙ</span> <span className="text-ice">КВИЗ</span>
           </h1>
           <p className="max-w-2xl text-sm text-ice/70 sm:text-base">
-            6 колонок, 50 ячеек и колесо хаоса. От 2 до 8 игроков — играйте всей семьёй!
+            6 колонок, 50 ячеек и колесо хаоса. От 2 до 13 игроков — играйте всей семьёй!
           </p>
         </header>
 
@@ -129,7 +137,7 @@ export default function SetupScreen({ onStart }: { onStart: (players: Player[]) 
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="scrollbar-thin grid max-h-[min(46vh,520px)] gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3">
               {rows.map((row, i) => (
                 <div
                   key={row.id}
