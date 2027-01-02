@@ -192,7 +192,9 @@ test('похвала вызывается только за верный отв�
   const app = readFileSync(join(root, 'src/App.tsx'), 'utf8')
   assert.match(app, /if \(correct && praised\) \{/)
   assert.match(app, /\{ kind: 'key', key: 'correct' \}/)
-  assert.match(app, /\{ kind: 'praise', text: praiseFor\(praised\.name, state\.turn\)/)
+  assert.match(app, /kind: 'praise'/)
+  assert.match(app, /praiseFor\(praised\.name, state\.turn\)/)
+  assert.match(app, /praiseIndexFor\(state\.turn\)/)
   assert.match(app, /\{ kind: 'key', key: delta > 0 \? 'plus' : 'zero' \}/)
 })
 

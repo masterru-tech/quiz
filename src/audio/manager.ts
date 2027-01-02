@@ -21,6 +21,11 @@ export type VoiceItem = {
   fallbackText?: string
   /** Колбэк по завершении реплики (или сразу при ошибке/отмене). */
   onEnd?: () => void
+  /**
+   * Сначала попробовать прочитать `fallbackText` речью (например, похвала
+   * с именем игрока), а если русского голоса в браузере нет — сыграть mp3.
+   */
+  speechFirst?: boolean
 }
 
 type Listener = (speaking: boolean) => void
@@ -322,8 +327,20 @@ export class AudioManager {
       this.runNext()
     }
 
-    // Реплика без файла (например, похвала с именем игрока): читаем речью
-    // того же ведущего — через тот же токен и ту же очередь, без наложений.
+    // Похвала с именем игрока: сначала пробуем речь (имя приходит из ввода,
+    // готового mp3 для него нет). Если русского голоса нет — играем mp3.
+    if (item.speechFirst && item.fallbackText) {
+      const spoken = this.speakNow(item.fallbackText, my, done)
+      if (spoken) return
+      if (!item.url) {
+        done()
+        return
+      }
+      // иначе падаем на обычное воспроизведение mp3 ниже
+    }
+
+    // Реплика без файла: читаем речью того же ведущего — через тот же токен
+    // и ту же очередь, без наложений.
     if (!item.url) {
       if (item.fallbackText && this.speakNow(item.fallbackText, my, done)) return
       done()

@@ -24,7 +24,7 @@ import FinalScreen from './components/FinalScreen'
 import { BackgroundOrnaments, Host, LightMotes, preloadHostFrames, useSpeaking } from './ui/Ornaments'
 import { playVoice, playVoiceChain, playVoiceSequence, stopVoice } from './audio/voice'
 import { isMuted, setMuted, sfx, unlockAudio } from './audio/sfx'
-import { praiseFor } from './game/praise'
+import { praiseFor, praiseIndexFor } from './game/praise'
 
 const COLUMN_LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((c) => [c.id, c.title]))
 
@@ -281,7 +281,12 @@ export default function App() {
         // «Отлично, верный ответ!» → «Молодчина, Аня!» → «Очки начислены!»
         playVoiceSequence([
           { kind: 'key', key: 'correct' },
-          { kind: 'praise', text: praiseFor(praised.name, state.turn), playerId: praised.id },
+          {
+            kind: 'praise',
+            text: praiseFor(praised.name, state.turn),
+            playerId: praised.id,
+            index: praiseIndexFor(state.turn),
+          },
           { kind: 'key', key: delta > 0 ? 'plus' : 'zero' },
         ])
       } else {
