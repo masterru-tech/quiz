@@ -351,6 +351,7 @@ export default function App() {
       boxIndex?: number
       targetId?: string
       allinChoice?: 'safe' | 'risk'
+      voteChoice?: 'minus' | 'plus' | 'zero'
     }) => {
       if (!state || !state.current) return
       const cur = state.current
@@ -410,6 +411,7 @@ export default function App() {
         coinPick: opts.coinPick,
         boxIndex: opts.boxIndex,
         targetId: opts.targetId,
+        voteChoice: opts.voteChoice,
       })
       let next = applyDeltas(state, res.deltas)
       if (res.reverse) {

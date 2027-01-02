@@ -37,7 +37,7 @@ export type ChaosId =
   | 'roulette'
   | 'allin'
   | 'pot'
-  | 'crown'
+  | 'vote'
 
 export type BaseQuestion = {
   id: string
@@ -142,6 +142,8 @@ export type ChaosOutcome = {
   swapWithLeader?: boolean
   reverseDirection?: boolean
   zeroSelf?: boolean
+  /** Обнуление у всех: очки всех игроков сбрасываются в 0. */
+  zeroAll?: boolean
   /** Для «Две шкатулки» — какая открыта. */
   boxIndex?: number
 }
