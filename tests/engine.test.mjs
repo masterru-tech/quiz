@@ -20,9 +20,12 @@ test('налог на роскошь: >1000 отдаёт 200 беднейшем�
   assert.match(engine, /delta: 200/)
 })
 
-test('реверс хода: +150 и смена направления', () => {
-  assert.match(engine, /delta:\s*150/)
-  assert.match(engine, /reverse:\s*true/)
+test('разворот хода (300): −500 очков и смена направления', () => {
+  // Событие за 300 в «Колесе хаоса»: −500 активному и разворот очереди
+  assert.match(engine, /case 'reverse'[\s\S]*?delta:\s*-500/)
+  assert.match(engine, /case 'reverse'[\s\S]*?reverse:\s*true/)
+  // Старого бонуса +150 в «Реверсе» больше нет
+  assert.doesNotMatch(engine, /case 'reverse'[\s\S]{0,200}delta:\s*150/)
 })
 
 test('рука из кустов: не более 200 и не больше баланса соперника', () => {
@@ -99,7 +102,7 @@ test('верхняя панель в игре: компактная сетка �
 
 test('хранилище: версия поднята, старое сохранение с лимитом 8 не подхватится', () => {
   const storage = readFileSync(join(root, 'src/game/storage.ts'), 'utf8')
-  assert.match(engine, /export const STORAGE_VERSION = 5/, 'версия должна быть 5 (сетка 10×10)')
+  assert.match(engine, /export const STORAGE_VERSION = 6/, 'версия должна быть 6 (разворот хода −500)')
   assert.match(storage, /familyquiz\.state\.v\$\{STORAGE_VERSION\}/)
   assert.match(storage, /parsed\.version !== STORAGE_VERSION/)
 })
@@ -123,7 +126,7 @@ test('голос ведущего: локальные mp3 и мужской фо
   assert.match(all, /Dmitry|dmitry/)
   assert.match(all, /Pavel|pavel/)
   assert.match(all, /Yuri|yuri/)
-  assert.match(voice, /\?v=2/)
+  assert.match(voice, /\?v=3/)
 })
 
 test('edge-tts настроен на ru-RU-DmitryNeural с pitch +0Hz и rate -3%', () => {
@@ -209,5 +212,5 @@ test('новые события колеса хаоса: банк для все�
 })
 
 test('версия хранилища поднята под сетку 10×10', () => {
-  assert.match(engine, /export const STORAGE_VERSION = 5/, 'версия должна быть 5')
+  assert.match(engine, /export const STORAGE_VERSION = 6/, 'версия должна быть 6')
 })

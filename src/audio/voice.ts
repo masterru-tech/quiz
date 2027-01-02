@@ -11,7 +11,7 @@
 
 import { audioManager } from './manager'
 
-export const VOICE_VERSION = '?v=2'
+export const VOICE_VERSION = '?v=3'
 
 /** Ключи реплик (соответствуют scripts/voice_lines.json). */
 export type VoiceKey =
@@ -50,6 +50,7 @@ export type VoiceKey =
   | 'tax_pay'
   | 'tax_gain'
   | 'reverse'
+  | 'reverse_pay'
   | 'hand'
   | 'rob_ok'
   | 'rob_all'
@@ -124,6 +125,8 @@ const FALLBACK_TEXT: Partial<Record<VoiceKey, string>> = {
   col8: 'Колонка «Чудеса света»! География!',
   col9: 'Колонка «Наука и изобретения»!',
   col10: 'Колонка «Книги и сказки»!',
+  reverse: 'Разворот хода! Очередь меняет направление!',
+  reverse_pay: 'За разворот придётся заплатить: минус пятьсот очков!',
   pot: 'Банк для всех! Тебе сто очков, а каждый соперник получает по пятьдесят!',
   crown: 'Корона снимается с лидера! Сто пятьдесят очков переходят к тебе!',
   praise_0: 'Молодчина!',

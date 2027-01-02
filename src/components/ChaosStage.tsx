@@ -18,7 +18,7 @@ type Props = {
 const TITLES: Record<ChaosId, string> = {
   coin: 'Счастливая монетка',
   tax: 'Налог на роскошь',
-  reverse: 'Реверс хода',
+  reverse: 'Разворот хода',
   hand: 'Рука из кустов',
   boxes: 'Две шкатулки',
   heist: 'Ограбление века',
@@ -136,7 +136,9 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     const map: Partial<Record<ChaosId, Parameters<typeof playVoice>[0]>> = {}
     if (chaos === 'coin') map.coin = outcome.delta > 0 ? 'coin_win' : 'coin_lose'
     if (chaos === 'tax') map.tax = outcome.delta > 0 ? 'tax_gain' : 'tax_pay'
-    if (chaos === 'reverse') map.reverse = 'reverse'
+    // Вступление уже сказало «Разворот хода! Очередь меняет направление!»,
+    // поэтому в результате — только про плату: без повтора и без наложения.
+    if (chaos === 'reverse') map.reverse = 'reverse_pay'
     if (chaos === 'hand') map.hand = outcome.delta >= 200 ? 'rob_ok' : 'rob_all'
     if (chaos === 'boxes') map.boxes = 'box_open'
     if (chaos === 'heist') map.heist = 'heist'
@@ -420,7 +422,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
               className="rounded-2xl border border-rose-300/60 bg-gradient-to-r from-rose-500/20 to-gold-300/15 px-8 py-3.5 font-display text-lg font-bold text-rose-100 transition-all hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(251,113,133,0.35)]"
             >
               {chaos === 'tax' && 'Проверить баланс'}
-              {chaos === 'reverse' && 'Развернуть очередь'}
+              {chaos === 'reverse' && 'Развернуть ход'}
               {chaos === 'heist' && 'Начать ограбление'}
               {chaos === 'pot' && 'Открыть банк'}
               {chaos === 'crown' && 'Снять корону'}
@@ -472,8 +474,8 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
           {/* Подсказка о механике */}
           {!outcome && phase === 'choice' && chaos === 'reverse' && (
             <p className="max-w-md text-sm text-ice/70">
-              Очередь развернётся в обратную сторону: следующий ход сделает сосед слева. Тебе —{' '}
-              <span className="font-bold text-emerald-300">+150 очков</span>.
+              Разворот хода! Очередь пойдёт в обратную сторону, но за разворот придётся заплатить:{' '}
+              <span className="font-bold text-rose-300">−500 очков</span>.
             </p>
           )}
           {!outcome && phase === 'choice' && chaos === 'heist' && (
