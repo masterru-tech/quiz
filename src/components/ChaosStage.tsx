@@ -86,7 +86,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
       keepVoiceAlive()
     }
     const t = window.setTimeout(
-      () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist'].includes(chaos) ? 'choice' : 'anim'),
+      () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist', 'pot', 'crown'].includes(chaos) ? 'choice' : 'anim'),
       200,
     )
     timers.current.push(t)
@@ -143,6 +143,10 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     if (chaos === 'roulette') map.roulette = outcome.boxIndex === 0 ? 'rl_plus' : outcome.boxIndex === 1 ? 'rl_zero' : 'rl_swap'
     if (chaos === 'allin')
       map.allin = outcome.boxIndex === 0 ? 'allin_win' : outcome.boxIndex === 1 ? 'allin_lose' : 'allin_safe'
+    // Для «Банка» и «Короны» вступление уже всё объяснило, поэтому в конце —
+    // короткая реплика про начисление (без повтора длинной фразы).
+    if (chaos === 'pot') map.pot = outcome.delta > 0 ? 'plus' : 'zero'
+    if (chaos === 'crown') map.crown = outcome.delta > 0 ? 'plus' : 'zero'
     const key = map[chaos]
     // Результат объявляется строго после того, как ведущий договорит
     // вступление («Монетка в воздухе!», «Открываем шкатулку!» и т. д.).
