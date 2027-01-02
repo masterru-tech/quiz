@@ -11,7 +11,7 @@
 
 import { audioManager } from './manager'
 
-export const VOICE_VERSION = '?v=3'
+export const VOICE_VERSION = '?v=4'
 
 /** Ключи реплик (соответствуют scripts/voice_lines.json). */
 export type VoiceKey =
@@ -61,6 +61,7 @@ export type VoiceKey =
   | 'rl_plus'
   | 'rl_zero'
   | 'rl_swap'
+  | 'rl_all_zero'
   | 'allin'
   | 'allin_win'
   | 'allin_lose'
@@ -75,7 +76,10 @@ export type VoiceKey =
   | 'col9'
   | 'col10'
   | 'pot'
-  | 'crown'
+  | 'vote'
+  | 'vote_minus'
+  | 'vote_plus'
+  | 'vote_zero'
   | 'praise_0'
   | 'praise_1'
   | 'praise_2'
@@ -128,7 +132,10 @@ const FALLBACK_TEXT: Partial<Record<VoiceKey, string>> = {
   reverse: 'Разворот хода! Очередь меняет направление!',
   reverse_pay: 'За разворот придётся заплатить: минус пятьсот очков!',
   pot: 'Банк для всех! Тебе сто очков, а каждый соперник получает по пятьдесят!',
-  crown: 'Корона снимается с лидера! Сто пятьдесят очков переходят к тебе!',
+  vote: 'А теперь решает вся компания! Выбирайте: минус триста, плюс тысяча или обнуление у всех!',
+  vote_minus: 'Компания решила: минус триста очков!',
+  vote_plus: 'Компания решила: плюс тысяча очков!',
+  vote_zero: 'Компания решила: обнуление у всех!',
   praise_0: 'Молодчина!',
   praise_1: 'Моя умница!',
   praise_2: 'Красава!',

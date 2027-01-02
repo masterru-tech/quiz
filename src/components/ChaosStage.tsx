@@ -10,7 +10,13 @@ type Props = {
   current: CurrentCell
   chaos: ChaosId
   player: Player
-  onResolve: (opts: { coinPick?: 'heads' | 'tails'; boxIndex?: number; targetId?: string; allinChoice?: 'safe' | 'risk' }) => void
+  onResolve: (opts: {
+    coinPick?: 'heads' | 'tails'
+    boxIndex?: number
+    targetId?: string
+    allinChoice?: 'safe' | 'risk'
+    voteChoice?: 'minus' | 'plus' | 'zero'
+  }) => void
   outcome: ChaosOutcome | null
   onContinue: () => void
 }
@@ -25,7 +31,7 @@ const TITLES: Record<ChaosId, string> = {
   roulette: 'Рулетка судьбы',
   allin: 'Ва-банк судьбы',
   pot: 'Банк для всех',
-  crown: 'Корона снимается',
+  vote: 'Компания решает',
 }
 
 const ICONS: Record<ChaosId, string> = {
@@ -38,7 +44,7 @@ const ICONS: Record<ChaosId, string> = {
   roulette: '🎯',
   allin: '🎲',
   pot: '🏦',
-  crown: '👑',
+  vote: '🗳️',
 }
 
 export default function ChaosStage({ state, current, chaos, player, onResolve, outcome, onContinue }: Props) {
@@ -49,6 +55,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
   const [targetId, setTargetId] = useState<string | null>(null)
   const [, setAllinPick] = useState<'safe' | 'risk' | null>(null)
   const [spinDeg, setSpinDeg] = useState(0)
+  const [votePick, setVotePick] = useState<'minus' | 'plus' | 'zero' | null>(null)
   const timers = useRef<number[]>([])
 
   useEffect(() => {
@@ -75,7 +82,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
       roulette: 'roulette',
       allin: 'allin',
       pot: 'pot',
-      crown: 'crown',
+      vote: 'vote',
     }
     if (introFor.current !== chaos) {
       introFor.current = chaos
@@ -86,7 +93,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
       keepVoiceAlive()
     }
     const t = window.setTimeout(
-      () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist', 'pot', 'crown'].includes(chaos) ? 'choice' : 'anim'),
+      () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist', 'pot', 'vote'].includes(chaos) ? 'choice' : 'anim'),
       200,
     )
     timers.current.push(t)
@@ -142,13 +149,18 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     if (chaos === 'hand') map.hand = outcome.delta >= 200 ? 'rob_ok' : 'rob_all'
     if (chaos === 'boxes') map.boxes = 'box_open'
     if (chaos === 'heist') map.heist = 'heist'
-    if (chaos === 'roulette') map.roulette = outcome.boxIndex === 0 ? 'rl_plus' : outcome.boxIndex === 1 ? 'rl_zero' : 'rl_swap'
+    if (chaos === 'roulette')
+      map.roulette =
+        outcome.boxIndex === 0 ? 'rl_plus' : outcome.boxIndex === 1 ? 'rl_zero' : outcome.boxIndex === 3 ? 'rl_all_zero' : 'rl_swap'
     if (chaos === 'allin')
       map.allin = outcome.boxIndex === 0 ? 'allin_win' : outcome.boxIndex === 1 ? 'allin_lose' : 'allin_safe'
-    // Для «Банка» и «Короны» вступление уже всё объяснило, поэтому в конце —
-    // короткая реплика про начисление (без повтора длинной фразы).
+    // Для «Банка» вступление уже всё объяснило, поэтому в конце — короткая
+    // реплика про начисление (без повтора длинной фразы).
     if (chaos === 'pot') map.pot = outcome.delta > 0 ? 'plus' : 'zero'
-    if (chaos === 'crown') map.crown = outcome.delta > 0 ? 'plus' : 'zero'
+    // «Компания решает»: вступление объявляет голосование, а результат
+    // называет выбранный компанией исход.
+    if (chaos === 'vote')
+      map.vote = outcome.boxIndex === 0 ? 'vote_minus' : outcome.boxIndex === 1 ? 'vote_plus' : 'vote_zero'
     const key = map[chaos]
     // Результат объявляется строго после того, как ведущий договорит
     // вступление («Монетка в воздухе!», «Открываем шкатулку!» и т. д.).
@@ -185,6 +197,15 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     setPhase('anim')
     sfx.drumroll()
     const t = window.setTimeout(() => onResolve({ allinChoice: choice }), 1400)
+    timers.current.push(t)
+  }
+
+  /** «Компания решает»: голосование всей компании за один из трёх исходов. */
+  function pickVote(choice: 'minus' | 'plus' | 'zero') {
+    setVotePick(choice)
+    setPhase('anim')
+    sfx.click()
+    const t = window.setTimeout(() => onResolve({ voteChoice: choice }), 900)
     timers.current.push(t)
   }
 
@@ -356,11 +377,21 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
                   Судьба
                 </div>
               </div>
-              <div className="grid w-full max-w-lg gap-1.5 text-xs text-ice/70 sm:grid-cols-3">
+              <div className="grid w-full max-w-xl gap-1.5 text-xs text-ice/70 sm:grid-cols-4">
                 <span className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2 py-1">+700 очков</span>
-                <span className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-2 py-1">Обнуление до 0</span>
+                <span className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-2 py-1">Обнуление игрока</span>
                 <span className="rounded-lg border border-gold-300/30 bg-gold-300/10 px-2 py-1">Обмен с лидером</span>
+                <span className="rounded-lg border border-amber-300/40 bg-amber-400/15 px-2 py-1 font-semibold text-amber-200">
+                  Обнуление у всех
+                </span>
               </div>
+              {phase === 'choice' && !outcome && (
+                <p className="max-w-md text-sm text-ice/70">
+                  Четыре исхода: <span className="font-bold text-emerald-300">+700</span>, обнуление игрока, обмен с
+                  лидером или <span className="font-bold text-amber-200">обнуление у всех</span> — тогда очки
+                  сбрасываются у всей компании!
+                </p>
+              )}
               {phase === 'choice' && !outcome && (
                 <button
                   type="button"
@@ -407,8 +438,62 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
             </div>
           )}
 
+          {/* КОМПАНИЯ РЕШАЕТ (1000) — голосование всей компании */}
+          {chaos === 'vote' && (
+            <div className="relative flex w-full max-w-2xl flex-col items-center gap-4">
+              {phase === 'choice' && !outcome ? (
+                <>
+                  <div className="flex flex-col items-center gap-1">
+                    <p className="font-display text-lg font-bold text-gold-200 sm:text-xl">
+                      Вы зарабатываете 1000 очков! Всё было очень просто!
+                    </p>
+                    <p className="animate-pop-in font-display text-base italic text-rose-200 sm:text-lg">
+                      Или… почти…
+                    </p>
+                  </div>
+                  <p className="max-w-lg text-sm text-ice/75">
+                    Распоряжается призом вся компания! Голосуйте: один из трёх исходов для активного игрока.
+                  </p>
+                  <div className="grid w-full gap-2.5 sm:grid-cols-3">
+                    <button
+                      type="button"
+                      onClick={() => pickVote('minus')}
+                      className="rounded-2xl border border-rose-400/50 bg-rose-500/10 px-4 py-4 font-display text-base font-bold text-rose-200 transition-all hover:-translate-y-0.5 hover:shadow-[0_0_28px_rgba(251,113,133,0.3)]"
+                    >
+                      Игроку −300 очков
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => pickVote('plus')}
+                      className="rounded-2xl border border-emerald-400/50 bg-emerald-400/10 px-4 py-4 font-display text-base font-bold text-emerald-200 transition-all hover:-translate-y-0.5 hover:shadow-[0_0_28px_rgba(52,211,153,0.3)]"
+                    >
+                      Игроку +1000 очков
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => pickVote('zero')}
+                      className="rounded-2xl border border-gold-300/60 bg-gold-300/15 px-4 py-4 font-display text-base font-bold text-gold-200 transition-all hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(242,201,76,0.4)]"
+                    >
+                      Обнуление у всех
+                    </button>
+                  </div>
+                  <p className="text-xs text-ice/50">
+                    Голосует вся компания: {state.players.filter((p) => !p.eliminated).length} игроков — один общий выбор.
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-ice/75">
+                  {votePick === 'minus' && 'Компания выбрала: минус 300 очков…'}
+                  {votePick === 'plus' && 'Компания выбрала: плюс 1000 очков…'}
+                  {votePick === 'zero' && 'Компания выбрала: обнуление у всех…'}
+                  {!votePick && 'Компания совещается…'}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* ТАКС / РЕВЕРС / ОГРАБЛЕНИЕ — запускаются кнопкой */}
-          {['tax', 'reverse', 'heist', 'pot', 'crown'].includes(chaos) && !outcome && phase === 'choice' && (
+          {['tax', 'reverse', 'heist', 'pot'].includes(chaos) && !outcome && phase === 'choice' && (
             <button
               type="button"
               onClick={() => {
@@ -425,16 +510,14 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
               {chaos === 'reverse' && 'Развернуть ход'}
               {chaos === 'heist' && 'Начать ограбление'}
               {chaos === 'pot' && 'Открыть банк'}
-              {chaos === 'crown' && 'Снять корону'}
             </button>
           )}
-          {['tax', 'reverse', 'heist', 'pot', 'crown'].includes(chaos) && !outcome && phase !== 'choice' && (
+          {['tax', 'reverse', 'heist', 'pot'].includes(chaos) && !outcome && phase !== 'choice' && (
             <p className="text-sm text-ice/70">
               {chaos === 'tax' && 'Проверяем баланс…'}
               {chaos === 'reverse' && 'Разворачиваем очередь…'}
               {chaos === 'heist' && 'Соперники скидываются по 100 очков…'}
               {chaos === 'pot' && 'Делим банк…'}
-              {chaos === 'crown' && 'Снимаем корону с лидера…'}
             </p>
           )}
 
@@ -457,8 +540,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
                     outcome.delta > 0 ? 'text-emerald-300' : outcome.delta < 0 ? 'text-rose-300' : 'text-gold-300'
                   }`}
                 >
-                  {outcome.delta > 0 ? '+' : ''}
-                  {outcome.delta}
+                  {outcome.zeroAll ? 'У всех 0' : `${outcome.delta > 0 ? '+' : ''}${outcome.delta}`}
                 </p>
               </div>
               <button
@@ -496,12 +578,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
               соперник получает по <span className="font-bold text-emerald-300">+50 очков</span>.
             </p>
           )}
-          {!outcome && phase === 'choice' && chaos === 'crown' && (
-            <p className="max-w-md text-sm text-ice/70">
-              Корона снимается с нынешнего лидера{leader ? ` (${leader.name})` : ''}:{' '}
-              <span className="font-bold text-emerald-300">+150 очков</span> переходят тебе.
-            </p>
-          )}
+
           {!outcome && chaos === 'roulette' && phase === 'choice' && leader && (
             <p className="text-xs text-ice/50">Лидер сейчас: {leader.name} ({leader.score})</p>
           )}

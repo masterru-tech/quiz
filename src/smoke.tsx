@@ -371,25 +371,45 @@ const manyRev = { ...many, turn: 0, direction: -1 as 1 | -1 }
 const afterRev = advanceTurn(manyRev, -1)
 if (afterRev.turn !== 12) failures.push(`«Разворот хода»: следующий ход ${afterRev.turn}, ожидалось 12`)
 
-// 14.2 «Корона снимается»: 150 очков уходят от лидера к активному
-const crownState = {
+// 14.2 «Компания решает» (1000): три исхода голосования компании
+const voteState = {
   ...many,
-  players: many.players.map((p, i) => ({ ...p, score: i === 5 ? 900 : 100 })),
+  players: many.players.map((p, i) => ({ ...p, score: i === 0 ? 600 : 400 + i })),
 }
-const crown = resolveChaos(crownState, 'crown', 't0')
-if (crown.outcome.delta !== 150) failures.push(`«Корона снимается»: получено ${crown.outcome.delta}, ожидалось 150`)
-const crownLeader = crown.deltas.find((d) => d.id === 't5')
-if (!crownLeader || crownLeader.delta !== -150) failures.push('«Корона снимается»: у лидера должно списаться 150')
-// если активный сам лидер — очки не меняются
-const selfCrown = resolveChaos({ ...crownState, players: crownState.players.map((p, i) => ({ ...p, score: i === 0 ? 5000 : 10 })) }, 'crown', 't0')
-if (selfCrown.outcome.delta !== 0) failures.push('«Корона снимается»: у лидера-активного очки не должны меняться')
+const voteMinus = resolveChaos(voteState, 'vote', 't0', { voteChoice: 'minus' })
+if (voteMinus.outcome.delta !== -300) failures.push(`«Компания решает»: минус даёт ${voteMinus.outcome.delta}, ожидалось −300`)
+if (!voteMinus.deltas.some((d) => d.id === 't0' && d.delta === -300)) failures.push('«Компания решает»: −300 должно списаться активному')
+const votePlus = resolveChaos(voteState, 'vote', 't0', { voteChoice: 'plus' })
+if (votePlus.outcome.delta !== 1000) failures.push(`«Компания решает»: плюс даёт ${votePlus.outcome.delta}, ожидалось 1000`)
+if (!votePlus.deltas.some((d) => d.id === 't0' && d.delta === 1000)) failures.push('«Компания решает»: +1000 должно начислиться активному')
+const voteZero = resolveChaos(voteState, 'vote', 't0', { voteChoice: 'zero' })
+if (!voteZero.outcome.zeroAll) failures.push('«Компания решает»: обнуление должно помечаться zeroAll')
+if (voteZero.deltas.length !== 13) failures.push(`«Компания решает»: обнуление должно затронуть всех 13 игроков, затронуто ${voteZero.deltas.length}`)
+const voteZeroApplied = applyDeltas(voteState, voteZero.deltas)
+if (voteZeroApplied.players.some((p) => p.score !== 0)) failures.push('«Компания решает»: после обнуления у всех должно быть 0')
+
+// 14.2b «Рулетка судьбы» (700): среди исходов есть «обнуление у всех»
+const rouletteDist: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0 }
+for (let i = 0; i < 4000; i++) {
+  const r = resolveChaos(voteState, 'roulette', 't0')
+  const idx = r.outcome.boxIndex ?? 0
+  rouletteDist[idx] = (rouletteDist[idx] ?? 0) + 1
+  if (idx === 3) {
+    if (!r.outcome.zeroAll) failures.push('«Рулетка»: исход обнуления у всех должен помечаться zeroAll')
+    if (r.deltas.length !== 13) failures.push('«Рулетка»: обнуление у всех должно затронуть 13 игроков')
+  }
+}
+for (const idx of [0, 1, 2, 3]) {
+  if (!rouletteDist[idx]) failures.push(`«Рулетка»: исход №${idx} ни разу не выпал за 4000 прокруток`)
+}
 
 // 14.3 «Колесо хаоса»: все 10 событий разыгрываются на 13 игроках
-for (const chaos of ['coin', 'tax', 'reverse', 'hand', 'boxes', 'heist', 'roulette', 'allin', 'pot', 'crown'] as ChaosId[]) {
-  const opts: { coinPick?: 'heads' | 'tails'; boxIndex?: number; targetId?: string } = {}
+for (const chaos of ['coin', 'tax', 'reverse', 'hand', 'boxes', 'heist', 'roulette', 'allin', 'pot', 'vote'] as ChaosId[]) {
+  const opts: { coinPick?: 'heads' | 'tails'; boxIndex?: number; targetId?: string; voteChoice?: 'minus' | 'plus' | 'zero' } = {}
   if (chaos === 'hand') opts.targetId = 't3'
   if (chaos === 'coin') opts.coinPick = 'heads'
   if (chaos === 'boxes') opts.boxIndex = 0
+  if (chaos === 'vote') opts.voteChoice = 'plus'
   try {
     const res = resolveChaos(many, chaos, 't0', opts)
     if (!res.outcome) failures.push(`хаос ${chaos}: нет исхода`)
@@ -399,7 +419,7 @@ for (const chaos of ['coin', 'tax', 'reverse', 'hand', 'boxes', 'heist', 'roulet
 }
 
 // 14.4 Экран каждого нового события рисуется
-for (const chaos of ['pot', 'crown'] as ChaosId[]) {
+for (const chaos of ['pot', 'vote'] as ChaosId[]) {
   const def = chaosColumn.find((c) => c.chaos === chaos)!
   const cur: CurrentCell = {
     id: def.id,

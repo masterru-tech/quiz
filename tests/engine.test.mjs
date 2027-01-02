@@ -102,7 +102,7 @@ test('верхняя панель в игре: компактная сетка �
 
 test('хранилище: версия поднята, старое сохранение с лимитом 8 не подхватится', () => {
   const storage = readFileSync(join(root, 'src/game/storage.ts'), 'utf8')
-  assert.match(engine, /export const STORAGE_VERSION = 6/, 'версия должна быть 6 (разворот хода −500)')
+  assert.match(engine, /export const STORAGE_VERSION = 7/, 'версия должна быть 7 (голосование компании и обнуление у всех)')
   assert.match(storage, /familyquiz\.state\.v\$\{STORAGE_VERSION\}/)
   assert.match(storage, /parsed\.version !== STORAGE_VERSION/)
 })
@@ -126,7 +126,7 @@ test('голос ведущего: локальные mp3 и мужской фо
   assert.match(all, /Dmitry|dmitry/)
   assert.match(all, /Pavel|pavel/)
   assert.match(all, /Yuri|yuri/)
-  assert.match(voice, /\?v=3/)
+  assert.match(voice, /\?v=4/)
 })
 
 test('edge-tts настроен на ru-RU-DmitryNeural с pitch +0Hz и rate -3%', () => {
@@ -201,16 +201,26 @@ test('похвала вызывается только за верный отв�
   assert.match(app, /\{ kind: 'key', key: delta > 0 \? 'plus' : 'zero' \}/)
 })
 
-test('новые события колеса хаоса: банк для всех и корона снимается', () => {
+test('новые события колеса хаоса: банк для всех и компания решает', () => {
   assert.match(engine, /case 'pot':/)
-  assert.match(engine, /case 'crown':/)
+  assert.match(engine, /case 'vote':/)
   // pot: банк одаривает всех — активному 100, каждому сопернику по 50
   assert.match(engine, /delta: 100/)
   assert.match(engine, /deltas\.push\(\{ id: p\.id, delta: 50 \}\)/)
-  // crown: 150 с лидера
-  assert.match(engine, /Math\.max\(0, Math\.min\(150, leader\.score\)\)/)
+  // vote (1000): три исхода голосования компании — −300, +1000, обнуление у всех
+  assert.match(engine, /voteChoice/)
+  assert.match(engine, /case 'vote'[\s\S]*?delta: -300/)
+  assert.match(engine, /case 'vote'[\s\S]*?delta: 1000/)
+  assert.match(engine, /zeroAll: true/)
+})
+
+test('рулетка судьбы (700): добавлен исход «обнуление у всех»', () => {
+  assert.match(engine, /Math\.floor\(Math\.random\(\) \* 4\)/, 'у рулетки должно быть 4 исхода')
+  assert.match(engine, /case 'roulette'[\s\S]*?zeroAll: true/)
+  // обнуляются все игроки, а не только активный
+  assert.match(engine, /state\.players\s*\n?\s*\.filter\(\(p\) => p\.score !== 0\)/)
 })
 
 test('версия хранилища поднята под сетку 10×10', () => {
-  assert.match(engine, /export const STORAGE_VERSION = 6/, 'версия должна быть 6')
+  assert.match(engine, /export const STORAGE_VERSION = 7/, 'версия должна быть 7')
 })

@@ -2,11 +2,12 @@ import type { ChaosId, ChaosOutcome, GameState, Player } from '../types'
 import { ALL_CELL_IDS, MYSTERY_CELLS } from '../content'
 
 /**
- * Версия формата сохранения. Поднята до 6: в v5 «Реверс хода» (300) давал +150,
- * в v6 разворот очереди стоит −500 очков. Старые сохранения со старой
- * трактовкой события не должны смешиваться с новой механикой.
+ * Версия формата сохранения. Поднята до 7: в v6 на 1000 стояла «Корона снимается»,
+ * в v7 — «Компания решает» (голосование компании: −300 / +1000 / обнуление у всех),
+ * а в «Рулетке судьбы» (700) появился исход «обнуление у всех».
+ * Старые сохранения не должны смешиваться с новой механикой.
  */
-export const STORAGE_VERSION = 6
+export const STORAGE_VERSION = 7
 
 /** Лимит игроков: от 2 до 13 человек. */
 export const MIN_PLAYERS = 2
@@ -171,7 +172,12 @@ export function resolveChaos(
   state: GameState,
   chaos: ChaosId,
   actorId: string,
-  opts: { coinPick?: 'heads' | 'tails'; boxIndex?: number; targetId?: string } = {},
+  opts: {
+    coinPick?: 'heads' | 'tails'
+    boxIndex?: number
+    targetId?: string
+    voteChoice?: 'minus' | 'plus' | 'zero'
+  } = {},
 ): ChaosResult {
   const actor = state.players.find((p) => p.id === actorId)
   if (!actor) throw new Error('Нет активного игрока')
@@ -295,7 +301,23 @@ export function resolveChaos(
       }
     }
     case 'roulette': {
-      const roll = Math.floor(Math.random() * 3)
+      const roll = Math.floor(Math.random() * 4)
+      if (roll === 3) {
+        // «Обнуление у всех»: рулетка сбрасывает очки всей компании в 0.
+        const deltas: ScoreDelta[] = state.players
+          .filter((p) => p.score !== 0)
+          .map((p) => ({ id: p.id, delta: -p.score }))
+        return {
+          outcome: {
+            text: 'Обнуление у всех!',
+            delta: 0,
+            detail: 'Рулетка судьбы обнулила очки всех игроков до 0!',
+            zeroAll: true,
+            boxIndex: 3,
+          },
+          deltas,
+        }
+      }
       if (roll === 0) {
         return {
           outcome: { text: 'Плюс 700 очков!', delta: 700, detail: 'Рулетка судьбы: +700 очков!', boxIndex: 0 },
@@ -355,33 +377,49 @@ export function resolveChaos(
         deltas,
       }
     }
-    case 'crown': {
-      // «Корона снимается»: у нынешнего лидера забирают 150 очков (или всё, что есть),
-      // и они переходят активному игроку.
-      const leader = leaderOf(state)
-      if (!leader || leader.id === actorId) {
+    case 'vote': {
+      // «Компания решает» (1000 очков): судьбу приза определяет голосование
+      // всей компании — минус 300, плюс 1000 или обнуление у всех.
+      const choice = opts.voteChoice
+      if (choice === 'minus') {
         return {
           outcome: {
-            text: 'Корона уже твоя!',
-            delta: 0,
-            detail: 'Ты и так лидер — корону снимать не с кого. Очки не меняются.',
+            text: 'Компания решила: минус 300!',
+            delta: -300,
+            detail: `${actor.name} получает минус 300 очков. Такое решение компании!`,
+            boxIndex: 0,
           },
-          deltas: [],
+          deltas: [{ id: actorId, delta: -300 }],
         }
       }
-      const take = Math.max(0, Math.min(150, leader.score))
-      return {
-        outcome: {
-          text: `Корона снимается: ${leader.name}`,
-          delta: take,
-          others: [{ id: leader.id, delta: -take }],
-          detail: `Корона снимается с лидера ${leader.name}: ${take} очков переходят тебе!`,
-        },
-        deltas: [
-          { id: actorId, delta: take },
-          { id: leader.id, delta: -take },
-        ],
+      if (choice === 'plus') {
+        return {
+          outcome: {
+            text: 'Компания решила: плюс 1000!',
+            delta: 1000,
+            detail: `${actor.name} получает плюс 1000 очков. Щедрое решение компании!`,
+            boxIndex: 1,
+          },
+          deltas: [{ id: actorId, delta: 1000 }],
+        }
       }
+      if (choice === 'zero') {
+        // Обнуление у всех: баланс каждого игрока сбрасывается в 0.
+        const deltas: ScoreDelta[] = state.players
+          .filter((p) => p.score !== 0)
+          .map((p) => ({ id: p.id, delta: -p.score }))
+        return {
+          outcome: {
+            text: 'Компания решила: обнуление у всех!',
+            delta: 0,
+            detail: 'Очки всех игроков сброшены в 0. Начинаем с чистого листа!',
+            zeroAll: true,
+            boxIndex: 2,
+          },
+          deltas,
+        }
+      }
+      return { outcome: { text: 'Компания решает…', delta: 0, detail: '' }, deltas: [] }
     }
     case 'allin': {
       // Исход определяется заранее; выбор игрока обрабатывается отдельно

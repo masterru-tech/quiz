@@ -110,7 +110,7 @@ test('уровни 900 и 1000 добавлены во все шесть ста�
   // в «Колесе хаоса» два новых события
   const chaos = read('src/content/chaos.ts')
   assert.match(chaos, /id:\s*'chaos-900'[\s\S]*?chaos:\s*'pot'/, 'нет события на 900')
-  assert.match(chaos, /id:\s*'chaos-1000'[\s\S]*?chaos:\s*'crown'/, 'нет события на 1000')
+  assert.match(chaos, /id:\s*'chaos-1000'[\s\S]*?chaos:\s*'vote'/, 'нет события на 1000')
 })
 
 test('сложность растёт: вопросы за 900–1000 развёрнутые, а за 100 — короткие', () => {
@@ -153,7 +153,7 @@ test('в колонке «Колесо хаоса» все 10 событий н�
     ['chaos-700', 'roulette', 700],
     ['chaos-800', 'allin', 800],
     ['chaos-900', 'pot', 900],
-    ['chaos-1000', 'crown', 1000],
+    ['chaos-1000', 'vote', 1000],
   ]
   for (const [id, chaos, value] of pairs) {
     const re = new RegExp(`id:\\s*'${id}'[\\s\\S]*?value:\\s*${value}[\\s\\S]*?chaos:\\s*'${chaos}'`)
