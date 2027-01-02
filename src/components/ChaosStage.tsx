@@ -299,7 +299,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
               {phase === 'choice' && !outcome ? (
                 <>
                   <p className="text-sm text-ice/75">Выбери соперника и забери у него 200 очков!</p>
-                  <div className="grid w-full gap-2 sm:grid-cols-2">
+                  <div className="scrollbar-thin grid max-h-[46vh] w-full gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
                     {others.map((o) => (
                       <button
                         key={o.id}

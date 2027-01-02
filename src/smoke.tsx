@@ -10,7 +10,18 @@ import QuestionStage from './components/QuestionStage'
 import DoubleChoice from './components/DoubleChoice'
 import ChaosStage from './components/ChaosStage'
 import FinalScreen from './components/FinalScreen'
-import { createInitialState, markCellUsed, applyDeltas } from './game/engine'
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  advanceTurn,
+  applyDeltas,
+  createInitialState,
+  leaderOf,
+  markCellUsed,
+  poorestOther,
+  removePlayerFromState,
+  resolveChaos,
+} from './game/engine'
 import { BOARD_CELLS, getCell, chaosColumn, facts, riddles, emojiColumn, trueFalse, doubleColumn } from './content'
 import type { ChaosId, CurrentCell, GameState, Player, Question } from './types'
 
@@ -220,9 +231,84 @@ for (const q of [...emojiColumn, ...trueFalse, ...doubleColumn]) {
   if (!def) failures.push(`content: нет ячейки для ${q.id}`)
 }
 
+// 13. Лимит игроков и механики на 13 участниках
+if (MAX_PLAYERS !== 13) failures.push(`engine: MAX_PLAYERS = ${MAX_PLAYERS}, ожидалось 13`)
+if (MIN_PLAYERS !== 2) failures.push(`engine: MIN_PLAYERS = ${MIN_PLAYERS}, ожидалось 2`)
+
+const thirteen: Player[] = Array.from({ length: 13 }, (_, i) => ({
+  id: `t${i}`,
+  name: `Игрок ${i + 1}`,
+  score: i === 0 ? 1500 : i * 100,
+  color: 'from-sky-400 to-teal-500',
+}))
+const many = createInitialState(thirteen)
+
+// 13.1 Ход по кругу: 13 шагов возвращают к первому
+let walk = many
+const order: number[] = []
+for (let i = 0; i < 13; i++) {
+  order.push(walk.turn)
+  walk = { ...walk, turn: advanceTurn(walk).turn }
+}
+if (order.length !== 13) failures.push('13 игроков: круг должен состоять из 13 ходов')
+if (walk.turn !== 0) failures.push(`13 игроков: после круга ход вернулся к ${walk.turn}, ожидался 0`)
+if (new Set(order).size !== 13) failures.push('13 игроков: в круге должны участвовать все 13')
+
+// 13.2 Реверс: следующий — сосед слева (у первого игрока это 13-й)
+const reversed = advanceTurn({ ...many, turn: 0, direction: -1 }, -1)
+if (reversed.turn !== 12) failures.push(`13 игроков: реверс с 0 даёт ${reversed.turn}, ожидалось 12`)
+
+// 13.3 Пропуск выбывшего игрока
+const withOut = {
+  ...many,
+  players: many.players.map((p, i) => (i === 1 ? { ...p, eliminated: true } : p)),
+}
+if (advanceTurn(withOut).turn !== 2) failures.push('13 игроков: выбывший игрок должен пропускаться')
+
+// 13.4 «Ограбление века» собирает по 100 со всех 12 соперников
+const heistState = {
+  ...many,
+  players: many.players.map((p, i) => ({ ...p, score: i === 0 ? 0 : 250 })),
+}
+const heist = resolveChaos(heistState, 'heist', 't0')
+if (heist.outcome.delta !== 1200) {
+  failures.push(`13 игроков: «Ограбление века» собрало ${heist.outcome.delta}, ожидалось 1200 (12 × 100)`)
+}
+if (heist.deltas.length !== 13) failures.push('13 игроков: в «Ограблении века» должны участвовать все 13')
+
+// 13.5 Налог на роскошь: самый бедный среди 12 остальных
+const poor = poorestOther(many, 't0')
+if (!poor || poor.id === 't0') failures.push('13 игроков: «Налог на роскошь» не нашёл самого бедного соперника')
+if (poor && poor.score !== 100) failures.push(`13 игроков: беднейший должен иметь 100, а не ${poor.score}`)
+
+// 13.6 Лидер считается по всем 13
+const leader = leaderOf({ ...many, players: many.players.map((p, i) => ({ ...p, score: i === 9 ? 5000 : 10 })) })
+if (!leader || leader.id !== 't9') failures.push('13 игроков: лидер определён неверно')
+
+// 13.7 Исключение игрока пересчитывает ход
+const kicked = removePlayerFromState({ ...many, turn: 5 }, 't5')
+if (kicked.players.length !== 12) failures.push('13 игроков: после исключения должно остаться 12')
+if (kicked.turn >= 12) failures.push(`13 игроков: ход ${kicked.turn} выходит за список из 12`)
+
+// 13.8 Финал показывает всех 13 участников
+const finalHtml = must('FinalScreen(13)', () =>
+  renderToString(
+    <FinalScreen
+      state={{ ...many, phase: 'final', used: Object.fromEntries(BOARD_CELLS.map((c) => [c.id, true])) }}
+      onRestart={() => {}}
+      onNewGame={() => {}}
+    />,
+  ),
+)
+const finalPlain = plain(finalHtml)
+const missingNames = thirteen.filter((p) => !finalPlain.includes(p.name))
+if (missingNames.length) {
+  failures.push(`FinalScreen(13): в итоговой таблице нет игроков: ${missingNames.map((p) => p.name).join(', ')}`)
+}
+
 if (failures.length) {
   console.error('SMOKE FAILED:')
   for (const f of failures) console.error(' -', f)
   process.exit(1)
 }
-console.log('SMOKE OK: все экраны рендерятся, поле 50 ячеек, очки начисляются после показа ответа')
+console.log('SMOKE OK: все экраны рендерятся, поле 50 ячеек, очки начисляются после показа ответа, 13 игроков поддержаны')

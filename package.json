@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Семейный квиз — шоу эрудитов для 2–8 игроков",
+  "description": "Семейный квиз — шоу эрудитов для 2–13 игроков",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

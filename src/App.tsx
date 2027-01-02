@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChaosOutcome, CurrentCell, GameState, Player, Question } from './types'
 import { COLUMNS, getCell } from './content'
 import {
+  MAX_PLAYERS,
   advanceTurn,
   allCellsUsed,
   answerMatches,
@@ -532,9 +533,16 @@ export default function App() {
           <aside className="glass order-2 flex flex-col gap-2 overflow-hidden rounded-2xl p-3 lg:order-1">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-sm text-gold-300">Игроки</h2>
-              <span className="text-[11px] text-ice/40">{players.length} чел.</span>
+              <span className="text-[11px] text-ice/40">
+                {players.length} из {MAX_PLAYERS}
+              </span>
             </div>
-            <div className="scrollbar-thin flex max-h-[220px] flex-col gap-1.5 overflow-y-auto pr-1 lg:max-h-none lg:flex-1">
+            {/* Компактная сетка: до 13 карточек в два ряда, активный игрок подсвечен. */}
+            <div
+              className={`scrollbar-thin grid max-h-[46vh] gap-1.5 overflow-y-auto pr-1 lg:max-h-none lg:flex-1 ${
+                players.length > MAX_PLAYERS / 2 ? 'grid-cols-2 content-start' : 'grid-cols-1 content-start'
+              }`}
+            >
               {players.map((p, i) => (
                 <PlayerChip
                   key={p.id}

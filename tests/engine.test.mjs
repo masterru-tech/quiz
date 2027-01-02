@@ -67,13 +67,41 @@ test('очки начисляются только после показа пр�
   assert.match(stage, /\{!reveal && \(/)
 })
 
-test('игроков можно добавлять и удалять от 2 до 8', () => {
+test('игроков можно добавлять и удалять от 2 до 13', () => {
   const setup = readFileSync(join(root, 'src/components/SetupScreen.tsx'), 'utf8')
-  assert.match(setup, /MAX_PLAYERS = 8/)
-  assert.match(setup, /MIN_PLAYERS = 2/)
+  // Лимиты живут в движке, экран старта использует их же.
+  assert.match(engine, /export const MAX_PLAYERS = 13/)
+  assert.match(engine, /export const MIN_PLAYERS = 2/)
+  assert.match(setup, /import \{[^}]*MAX_PLAYERS[^}]*\} from '\.\.\/game\/engine'/)
   assert.match(setup, /DEFAULT_COUNT = 6/)
   assert.match(setup, /Добавить игрока/)
   assert.match(setup, /Удалить/)
+})
+
+test('на старте нет захардкоженной «восьмёрки»: тексты и сетка про 13 игроков', () => {
+  const setup = readFileSync(join(root, 'src/components/SetupScreen.tsx'), 'utf8')
+  assert.match(setup, /От 2 до 13 игроков/, 'подзаголовок должен говорить про 13 игроков')
+  assert.equal(/От 2 до 8 игроков/.test(setup), false, 'старый текст про 8 игроков должен уйти')
+  // Сетка полей ввода — до трёх колонок, чтобы 13 полей влезали на 16:9.
+  assert.match(setup, /xl:grid-cols-3/, 'поля должны раскладываться в 3 колонки на широком экране')
+  assert.match(setup, /overflow-y-auto/, 'список игроков должен скроллиться, а не ломать экран')
+  // Счётчик берёт лимит из константы, а не из литерала.
+  assert.match(setup, /\{rows\.length\} из \{MAX_PLAYERS\}/)
+})
+
+test('верхняя панель в игре: компактная сетка и счётчик до 13', () => {
+  const app = readFileSync(join(root, 'src/App.tsx'), 'utf8')
+  assert.match(app, /import \{[^}]*MAX_PLAYERS[^}]*\} from '\.\/game\/engine'/)
+  assert.match(app, /\{players\.length\} из \{MAX_PLAYERS\}/)
+  // при большом составе — две колонки карточек
+  assert.match(app, /players\.length > MAX_PLAYERS \/ 2 \? 'grid-cols-2/)
+})
+
+test('хранилище: версия поднята, старое сохранение с лимитом 8 не подхватится', () => {
+  const storage = readFileSync(join(root, 'src/game/storage.ts'), 'utf8')
+  assert.match(engine, /export const STORAGE_VERSION = 4/, 'версия должна быть 4')
+  assert.match(storage, /familyquiz\.state\.v\$\{STORAGE_VERSION\}/)
+  assert.match(storage, /parsed\.version !== STORAGE_VERSION/)
 })
 
 test('ход по кругу с учётом направления', () => {

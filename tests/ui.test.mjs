@@ -209,12 +209,12 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
     plus.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
   })
   await tick(120)
-  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v3') ?? '{}')
+  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
   assert.equal(stored.state.players[0].score, 100, 'очки должны начислиться сразу после «Засчитать»')
 
   // ждём передачу хода
   await tick(2300)
-  stored = JSON.parse(localStorage.getItem('familyquiz.state.v3') ?? '{}')
+  stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
   assert.ok(stored.state, 'состояние должно сохраняться в localStorage')
   assert.equal(stored.state.players[0].score, 100, 'первому игроку должно начислиться 100 очков')
   assert.equal(stored.state.turn, 1, 'ход должен перейти второму игроку')
@@ -234,7 +234,7 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
     confirm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
   })
   await tick(60)
-  const afterKick = JSON.parse(localStorage.getItem('familyquiz.state.v3') ?? '{}')
+  const afterKick = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
   assert.equal(afterKick.state.players.length, 5, 'после исключения остаётся 5 игроков')
   assert.equal(afterKick.state.phase, 'board', 'после исключения открывается поле')
 
@@ -267,6 +267,117 @@ test('сценарий: старт → поле 50 ячеек → вопрос �
   assert.ok(audioEl.playCalls >= 1, 'озвучка должна была запускаться')
   // После начисления очков предыдущая реплика глушится, а не доигрывает поверх.
   assert.ok(audioEl.pauseCalls >= 1, 'предыдущая реплика должна ставиться на паузу')
+
+  await act(async () => {
+    rootHandle.unmount()
+  })
+})
+
+test('13 игроков: поля добавляются до 13, партия стартует, ход идёт по кругу', async () => {
+  localStorage.clear()
+  const container = document.getElementById('root')
+  let rootHandle
+  await act(async () => {
+    rootHandle = mount(container)
+  })
+  await tick(60)
+
+  // 1. По умолчанию 6 полей, добавляем до 13
+  assert.equal(document.querySelectorAll('input').length, 6, 'по умолчанию 6 полей')
+  for (let i = 0; i < 7; i++) {
+    const add = byText(/Добавить игрока/)
+    assert.ok(add, 'кнопка «Добавить игрока» должна быть доступна')
+    await act(async () => {
+      add.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    })
+    await tick(10)
+  }
+  assert.equal(document.querySelectorAll('input').length, 13, 'должно добавиться до 13 полей')
+  assert.match(text(), /13 из 13/, 'счётчик должен показывать 13 из 13')
+
+  // На лимите кнопка «Добавить игрока» заблокирована, а не молча ломается
+  const addAtLimit = byText(/Добавить игрока/)
+  assert.ok(addAtLimit)
+  assert.equal(addAtLimit.disabled, true, 'на 13 игроках кнопка добавления блокируется')
+  await act(async () => {
+    addAtLimit.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(10)
+  assert.equal(document.querySelectorAll('input').length, 13, 'больше 13 полей не появляется')
+
+  // 2. Заполняем все 13 имён и стартуем
+  const inputs = [...document.querySelectorAll('input')]
+  for (let i = 0; i < inputs.length; i++) {
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
+      setter.call(inputs[i], `Игрок ${i + 1}`)
+      inputs[i].dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+  }
+  await tick(30)
+  await act(async () => {
+    byText(/Начать игру/).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(80)
+
+  // 3. Партия на 13 игроков: поле, все игроки в панели
+  assert.equal([...document.querySelectorAll('button.cell-btn')].length, 50, 'поле из 50 ячеек')
+  let stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+  assert.equal(stored.state.players.length, 13, 'в состоянии должно быть 13 игроков')
+  const chips = [...document.querySelectorAll('button[title="Исключить игрока"]')]
+  assert.equal(chips.length, 13, 'в панели должно быть 13 карточек игроков')
+  assert.match(text(), /13 из 13/, 'счётчик в игре показывает 13 из 13')
+
+  // 4. Открываем ячейку первого вопроса, отвечаем и засчитываем
+  const cell = [...document.querySelectorAll('button.cell-btn')].find((c) => c.textContent.includes('100'))
+  await act(async () => {
+    cell.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(80)
+
+  const closeBtn = byText(/^✕ Закрыть$/) ?? byText(/Закрыть/)
+  if (closeBtn) {
+    await act(async () => {
+      closeBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    })
+    await tick(40)
+  }
+  // отвечаем, если это вопрос с вариантами
+  const yes = byText(/^\s*Да\s*$/)
+  if (yes) {
+    await act(async () => {
+      yes.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    })
+    await tick(60)
+  }
+  const plus = byText(/Засчитать/)
+  if (plus) {
+    await act(async () => {
+      plus.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    })
+    await tick(120)
+    await tick(2300)
+    stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+    assert.equal(stored.state.turn, 1, 'после хода первого игрока ход переходит второму')
+    assert.equal(stored.state.phase, 'board', 'после передачи хода открывается поле')
+  }
+
+  // 5. Исключаем игрока — остаётся 12, ход остаётся корректным
+  const kick = [...document.querySelectorAll('button[title="Исключить игрока"]')][0]
+  await act(async () => {
+    kick.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(40)
+  const confirm = byText(/^\s*✕ Исключить\s*$/)
+  assert.ok(confirm, 'должно быть подтверждение исключения')
+  await act(async () => {
+    confirm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  })
+  await tick(60)
+  stored = JSON.parse(localStorage.getItem('familyquiz.state.v4') ?? '{}')
+  assert.equal(stored.state.players.length, 12, 'после исключения остаётся 12 игроков')
+  assert.ok(stored.state.turn < 12, 'индекс хода должен остаться внутри списка из 12')
+  assert.equal(stored.state.phase, 'board', 'после исключения открывается поле')
 
   await act(async () => {
     rootHandle.unmount()

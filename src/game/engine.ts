@@ -1,7 +1,15 @@
 import type { ChaosId, ChaosOutcome, GameState, Player } from '../types'
 import { ALL_CELL_IDS, MYSTERY_CELLS } from '../content'
 
-export const STORAGE_VERSION = 3
+/**
+ * Версия формата сохранения. Поднята до 4: в v3 действовал лимит 8 игроков,
+ * старые сохранения не должны ломать новую логику на 13 игроков.
+ */
+export const STORAGE_VERSION = 4
+
+/** Лимит игроков: от 2 до 13 человек. */
+export const MIN_PLAYERS = 2
+export const MAX_PLAYERS = 13
 
 export function uid(prefix = 'p'): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
