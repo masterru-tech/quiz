@@ -5,7 +5,8 @@ import type { ChaosCell } from '../types'
  * Смешные события и сюрпризы без проверки знаний.
  * 100 — монетка, 200 — налог на роскошь, 300 — реверс хода,
  * 400 — рука из кустов, 500 — две шкатулки, 600 — ограбление века,
- * 700 — рулетка судьбы, 800 — ва-банк судьбы.
+ * 700 — рулетка судьбы, 800 — ва-банк судьбы, 900 — банк для всех,
+ * 1000 — корона снимается. Сложность сюрпризов растёт от 100 к 1000.
  */
 export const chaosColumn: ChaosCell[] = [
   {
@@ -71,5 +72,21 @@ export const chaosColumn: ChaosCell[] = [
     kind: 'chaos',
     chaos: 'allin',
     prompt: 'Ва-банк судьбы',
+  },
+  {
+    id: 'chaos-900',
+    column: 'chaos',
+    value: 900,
+    kind: 'chaos',
+    chaos: 'pot',
+    prompt: 'Банк для всех',
+  },
+  {
+    id: 'chaos-1000',
+    column: 'chaos',
+    value: 1000,
+    kind: 'chaos',
+    chaos: 'crown',
+    prompt: 'Корона снимается',
   },
 ]

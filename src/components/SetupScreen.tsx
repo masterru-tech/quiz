@@ -124,7 +124,7 @@ export default function SetupScreen({ onStart }: { onStart: (players: Player[]) 
             <span className="text-gold-gradient">СЕМЕЙНЫЙ</span> <span className="text-ice">КВИЗ</span>
           </h1>
           <p className="max-w-2xl text-sm text-ice/70 sm:text-base">
-            6 колонок, 50 ячеек и колесо хаоса. От 2 до 13 игроков — играйте всей семьёй!
+            10 колонок, 100 ячеек и колесо хаоса. От 2 до 13 игроков — играйте всей семьёй!
           </p>
         </header>
 

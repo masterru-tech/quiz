@@ -22,8 +22,21 @@ import {
   removePlayerFromState,
   resolveChaos,
 } from './game/engine'
-import { BOARD_CELLS, getCell, chaosColumn, facts, riddles, emojiColumn, trueFalse, doubleColumn } from './content'
+import {
+  ALL_CELL_IDS,
+  BOARD_CELLS,
+  COLUMNS,
+  VALUES,
+  getCell,
+  chaosColumn,
+  facts,
+  riddles,
+  emojiColumn,
+  trueFalse,
+  doubleColumn,
+} from './content'
 import type { ChaosId, CurrentCell, GameState, Player, Question } from './types'
+import { praiseFor } from './game/praise'
 
 const players: Player[] = [
   { id: 'p1', name: 'Мама', score: 1200, color: 'from-sky-400 to-teal-500' },
@@ -62,17 +75,20 @@ function must(name: string, fn: () => string): string {
 const setupHtml = must('SetupScreen', () => renderToString(<SetupScreen onStart={() => {}} />))
 check('SetupScreen', setupHtml, ['СЕМЕЙНЫЙ', 'Игроки', 'Добавить игрока', 'Удалить', 'Начать игру'])
 
-// 2. Поле: 50 ячеек
+// 2. Поле: 100 ячеек (10×10) + 2 бонусных
 const base = createInitialState(players)
 const boardHtml = must('Board', () => renderToString(<Board state={base} onOpen={() => {}} />))
-check('Board', boardHtml, ['Необычные факты', 'Загадки и логика', 'Правда или ложь', 'Удвоить или оставить', 'Колесо хаоса', 'Эмодзи-шифры', 'НЕ ОТКРЫВАТЬ!'])
+check('Board', boardHtml, [
+  'Необычные факты', 'Загадки и логика', 'Правда или ложь', 'Удвоить или оставить', 'Колесо хаоса', 'Эмодзи-шифры',
+  'Кино и мультфильмы', 'Чудеса света', 'Наука и изобретения', 'Книги и сказки', 'НЕ ОТКРЫВАТЬ!',
+])
 const cellCount = (plain(boardHtml).match(/cell-btn/g) ?? []).length
-if (cellCount !== 50) failures.push(`Board: ожидалось 50 ячеек, получено ${cellCount}`)
+if (cellCount !== 102) failures.push(`Board: ожидалось 100 ячеек + 2 бонусных = 102, получено ${cellCount}`)
 
 // 3. Ячейки: стоимость без значков-подсказок типов
-for (const value of [100, 200, 300, 400, 500, 600, 700, 800]) {
+for (const value of [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]) {
   const n = (plain(boardHtml).match(new RegExp(`>${value}<`, 'g')) ?? []).length
-  if (n < 6) failures.push(`Board: стоимость ${value} встречается ${n} раз, ожидалось 6`)
+  if (n < 10) failures.push(`Board: стоимость ${value} встречается ${n} раз, ожидалось 10`)
 }
 
 // 4. Экран вопроса (choice) — до показа ответа
@@ -306,9 +322,101 @@ if (missingNames.length) {
   failures.push(`FinalScreen(13): в итоговой таблице нет игроков: ${missingNames.map((p) => p.name).join(', ')}`)
 }
 
+// 14. Сетка 10×10 и новые события «Колеса хаоса»
+if (VALUES.length !== 10) failures.push(`content: VALUES = ${VALUES.length}, ожидалось 10 уровней`)
+if (COLUMNS.length !== 10) failures.push(`content: COLUMNS = ${COLUMNS.length}, ожидалось 10 тем`)
+if (BOARD_CELLS.length !== 100) failures.push(`content: BOARD_CELLS = ${BOARD_CELLS.length}, ожидалось 100`)
+if (ALL_CELL_IDS.length !== 102) failures.push(`content: ALL_CELL_IDS = ${ALL_CELL_IDS.length}, ожидалось 102`)
+
+for (const value of [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]) {
+  for (const col of COLUMNS) {
+    if (!getCell(`${col.id}-${value}`)) failures.push(`content: нет ячейки ${col.id}-${value}`)
+  }
+}
+
+// 14.1 «Банк для всех»: банк одаривает всю компанию — активному +100, каждому сопернику +50
+const potState = {
+  ...many,
+  players: many.players.map((p, i) => ({ ...p, score: i === 0 ? 0 : 300 })),
+}
+const pot = resolveChaos(potState, 'pot', 't0')
+if (pot.outcome.delta !== 100) failures.push(`«Банк для всех»: активный получил ${pot.outcome.delta}, ожидалось 100`)
+if (pot.deltas.length !== 13) failures.push('«Банк для всех»: должны участвовать все 13 игроков')
+const potTotal = pot.deltas.reduce((a, d) => a + d.delta, 0)
+// 100 активному + 12 соперников × 50 = 700 очков из банка
+if (potTotal !== 700) failures.push(`«Банк для всех»: сумма дельт ${potTotal}, ожидалось 700 (100 + 12×50)`)
+const potOther = pot.deltas.find((d) => d.id === 't5')
+if (!potOther || potOther.delta !== 50) failures.push('«Банк для всех»: соперник должен получить +50')
+
+// 14.2 «Корона снимается»: 150 очков уходят от лидера к активному
+const crownState = {
+  ...many,
+  players: many.players.map((p, i) => ({ ...p, score: i === 5 ? 900 : 100 })),
+}
+const crown = resolveChaos(crownState, 'crown', 't0')
+if (crown.outcome.delta !== 150) failures.push(`«Корона снимается»: получено ${crown.outcome.delta}, ожидалось 150`)
+const crownLeader = crown.deltas.find((d) => d.id === 't5')
+if (!crownLeader || crownLeader.delta !== -150) failures.push('«Корона снимается»: у лидера должно списаться 150')
+// если активный сам лидер — очки не меняются
+const selfCrown = resolveChaos({ ...crownState, players: crownState.players.map((p, i) => ({ ...p, score: i === 0 ? 5000 : 10 })) }, 'crown', 't0')
+if (selfCrown.outcome.delta !== 0) failures.push('«Корона снимается»: у лидера-активного очки не должны меняться')
+
+// 14.3 «Колесо хаоса»: все 10 событий разыгрываются на 13 игроках
+for (const chaos of ['coin', 'tax', 'reverse', 'hand', 'boxes', 'heist', 'roulette', 'allin', 'pot', 'crown'] as ChaosId[]) {
+  const opts: { coinPick?: 'heads' | 'tails'; boxIndex?: number; targetId?: string } = {}
+  if (chaos === 'hand') opts.targetId = 't3'
+  if (chaos === 'coin') opts.coinPick = 'heads'
+  if (chaos === 'boxes') opts.boxIndex = 0
+  try {
+    const res = resolveChaos(many, chaos, 't0', opts)
+    if (!res.outcome) failures.push(`хаос ${chaos}: нет исхода`)
+  } catch (e) {
+    failures.push(`хаос ${chaos}: исключение — ${(e as Error).message}`)
+  }
+}
+
+// 14.4 Экран каждого нового события рисуется
+for (const chaos of ['pot', 'crown'] as ChaosId[]) {
+  const def = chaosColumn.find((c) => c.chaos === chaos)!
+  const cur: CurrentCell = {
+    id: def.id,
+    column: 'chaos',
+    value: def.value,
+    kind: 'chaos',
+    chaos,
+    answered: false,
+    startedAt: Date.now(),
+  }
+  const html = must(`ChaosStage(${chaos})`, () =>
+    renderToString(
+      <ChaosStage
+        state={{ ...many, phase: 'event', current: cur }}
+        current={cur}
+        chaos={chaos}
+        player={many.players[0]}
+        onResolve={() => {}}
+        outcome={null}
+        onContinue={() => {}}
+      />,
+    ),
+  )
+  if (html.length < 200) failures.push(`ChaosStage(${chaos}): пустой рендер`)
+}
+
+// 14.5 Персональные фразы: у 13 игроков все разные
+const phrases = many.players.map((p, i) => praiseFor(p.name, i))
+if (new Set(phrases).size !== 13) {
+  failures.push(`похвала: у 13 игроков должно быть 13 разных фраз, получено ${new Set(phrases).size}`)
+}
+for (const [i, phrase] of phrases.entries()) {
+  if (!phrase.includes(many.players[i].name)) {
+    failures.push(`похвала: в фразе «${phrase}» нет имени ${many.players[i].name}`)
+  }
+}
+
 if (failures.length) {
   console.error('SMOKE FAILED:')
   for (const f of failures) console.error(' -', f)
   process.exit(1)
 }
-console.log('SMOKE OK: все экраны рендерятся, поле 50 ячеек, очки начисляются после показа ответа, 13 игроков поддержаны')
+console.log('SMOKE OK: все экраны рендерятся, поле 10×10 (100 ячеек), очки начисляются после показа ответа, 13 игроков поддержаны')

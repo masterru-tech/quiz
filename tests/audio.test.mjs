@@ -280,6 +280,40 @@ test('stopSoon без ремаунта глушит звук', async () => {
   assert.ok(el.pauseCalls > 0, 'без ремаунта звук должен остановиться')
 })
 
+test('похвала с именем: читается речью, если русский голос есть', () => {
+  const { m, synth } = freshManager()
+  const spoken = []
+  globalThis.SpeechSynthesisUtterance = class {
+    constructor(text) {
+      this.text = text
+      spoken.push(text)
+    }
+  }
+  m.play({
+    key: 'praise:p1:Молодчина, Аня!',
+    fallbackText: 'Молодчина, Аня!',
+    speechFirst: true,
+    url: '/audio/praise_0.mp3?v=2',
+  })
+  assert.equal(synth.speakCalls, 1, 'фраза должна читаться речью')
+  assert.deepEqual(spoken, ['Молодчина, Аня!'], 'в речи должно быть имя игрока')
+})
+
+test('похвала с именем: без русского голоса играет готовый mp3', () => {
+  const { m, instances, synth } = freshManager()
+  // Убираем все голоса — браузер не умеет говорить по-русски
+  globalThis.window.speechSynthesis.getVoices = () => []
+  m.play({
+    key: 'praise:p1:Молодчина, Аня!',
+    fallbackText: 'Молодчина, Аня!',
+    speechFirst: true,
+    url: '/audio/praise_0.mp3?v=2',
+  })
+  assert.equal(synth.speakCalls, 0, 'речью говорить нечем')
+  assert.equal(instances[0].src, '/audio/praise_0.mp3?v=2', 'должен играть mp3-фолбэк')
+  assert.equal(instances[0].playCalls, 1)
+})
+
 // ------------------------------------------------- статические инварианты
 
 test('voice.ts больше не помечает реплики как interrupt: false (нет наложений)', () => {
@@ -315,11 +349,11 @@ test('цепочки реплик собраны через playVoiceChain', () 
   const app = read('src/App.tsx')
   assert.match(app, /playVoiceChain\(\['start', 'turn'\]/, '«Начинаем!» → «Твой ход!» — цепочкой')
   assert.match(app, /playVoiceChain\(\['next', 'turn'\]/, '«Ход переходит…» → «Твой ход!» — цепочкой')
-  assert.match(
-    app,
-    /playVoiceChain\(\[correct \? 'correct' : 'wrong', delta > 0 \? 'plus' : 'zero'\]/,
-    'реакция → «Очки начислены» — одной цепочкой',
-  )
+  // Реакция на верный ответ идёт сценарием: «верно» → похвала с именем → «очки».
+  assert.match(app, /playVoiceSequence\(\[/, 'верный ответ озвучивается сценарием из нескольких шагов')
+  assert.match(app, /kind: 'praise'/, 'в сценарии есть персональная похвала')
+  assert.match(app, /praiseFor\(praised\.name, state\.turn\)/, 'похвала подставляется с именем игрока')
+  assert.match(app, /playVoiceChain\(\['wrong', delta > 0 \? 'plus' : 'zero'\]\)/, 'неверный ответ — цепочкой')
   const final = read('src/components/FinalScreen.tsx')
   assert.match(final, /playVoiceChain\(\['final', 'winner', 'applause', 'thanks'\]\)/)
 })

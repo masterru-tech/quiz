@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChaosOutcome, CurrentCell, GameState, Player, Question } from './types'
-import { COLUMNS, getCell } from './content'
+import { COLUMNS, VALUES, getCell } from './content'
 import {
   MAX_PLAYERS,
   advanceTurn,
@@ -22,8 +22,9 @@ import ChaosStage from './components/ChaosStage'
 import MysteryStage from './components/MysteryStage'
 import FinalScreen from './components/FinalScreen'
 import { BackgroundOrnaments, Host, LightMotes, preloadHostFrames, useSpeaking } from './ui/Ornaments'
-import { playVoice, playVoiceChain, stopVoice } from './audio/voice'
+import { playVoice, playVoiceChain, playVoiceSequence, stopVoice } from './audio/voice'
 import { isMuted, setMuted, sfx, unlockAudio } from './audio/sfx'
+import { praiseFor, praiseIndexFor } from './game/praise'
 
 const COLUMN_LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((c) => [c.id, c.title]))
 
@@ -270,8 +271,28 @@ export default function App() {
       if (correct) sfx.correct()
       else sfx.wrong()
       setScored(true)
-      // Одна цепочка, каждая реплика стартует по onended предыдущей.
-      playVoiceChain([correct ? 'correct' : 'wrong', delta > 0 ? 'plus' : 'zero'])
+
+      // Личная похвала игроку: у каждого своя фраза с обращением по имени.
+      // Цепочка идёт строго по onended предыдущей реплики, поэтому ничего
+      // не накладывается: «Отлично, верный ответ!» → «Молодчина, Аня!» →
+      // «Очки начислены!».
+      const praised = state.players[state.turn]
+      if (correct && praised) {
+        // «Отлично, верный ответ!» → «Молодчина, Аня!» → «Очки начислены!»
+        playVoiceSequence([
+          { kind: 'key', key: 'correct' },
+          {
+            kind: 'praise',
+            text: praiseFor(praised.name, state.turn),
+            playerId: praised.id,
+            index: praiseIndexFor(state.turn),
+          },
+          { kind: 'key', key: delta > 0 ? 'plus' : 'zero' },
+        ])
+      } else {
+        // Одна цепочка, каждая реплика стартует по onended предыдущей.
+        playVoiceChain(['wrong', delta > 0 ? 'plus' : 'zero'])
+      }
 
       // Очки меняются сразу после нажатия кнопки
       setState((prev) => {
@@ -497,7 +518,14 @@ export default function App() {
       <BackgroundOrnaments />
       <LightMotes count={12} />
 
-      <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col gap-3 px-3 py-3 lg:px-6 lg:py-4">
+      {/* На 16:9 поле 10×10 должно помещаться целиком: в фазе поля ограничиваем
+          высоту экраном и даём сетке сжиматься (min-h-0), без горизонтального скролла.
+          Вопросы и события не ограничиваем — они могут быть выше экрана. */}
+      <div
+        className={`mx-auto flex w-full max-w-[1600px] flex-col gap-3 px-3 py-3 lg:px-6 lg:py-4 ${
+          state.phase === 'board' ? 'min-h-screen lg:h-screen lg:min-h-0 lg:overflow-hidden' : 'min-h-screen'
+        }`}
+      >
         {/* Верхняя панель */}
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -505,7 +533,7 @@ export default function App() {
               <span className="text-gold-gradient">СЕМЕЙНЫЙ</span> <span className="text-ice/90">КВИЗ</span>
             </h1>
             <span className="hidden rounded-full border border-white/10 bg-abyss/50 px-3 py-1 text-[11px] text-ice/60 sm:inline">
-              Раунд {Object.keys(state.used).length} из 50
+              Раунд {Object.keys(state.used).length} из {VALUES.length * COLUMNS.length + 2}
             </span>
           </div>
           <div className="flex items-center gap-2">

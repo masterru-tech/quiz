@@ -5,6 +5,10 @@ import { trueFalse } from './truefalse'
 import { doubleColumn } from './double'
 import { chaosColumn } from './chaos'
 import { emojiColumn } from './emoji'
+import { moviesColumn } from './movies'
+import { geoColumn } from './geo'
+import { scienceColumn } from './science'
+import { booksColumn } from './books'
 
 export type ColumnMeta = {
   id: ColumnId
@@ -65,9 +69,41 @@ export const COLUMNS: ColumnMeta[] = [
     icon: '🔤',
     voiceKey: 'col6',
   },
+  {
+    id: 'movies',
+    title: 'Кино и мультфильмы',
+    subtitle: 'Герои и цитаты',
+    accent: '#f472b6',
+    icon: '🎬',
+    voiceKey: 'col7',
+  },
+  {
+    id: 'geo',
+    title: 'Чудеса света',
+    subtitle: 'География',
+    accent: '#22d3ee',
+    icon: '🗺️',
+    voiceKey: 'col8',
+  },
+  {
+    id: 'science',
+    title: 'Наука и изобретения',
+    subtitle: 'Почему и как',
+    accent: '#94a3b8',
+    icon: '🔬',
+    voiceKey: 'col9',
+  },
+  {
+    id: 'books',
+    title: 'Книги и сказки',
+    subtitle: 'Читаем вместе',
+    accent: '#c084fc',
+    icon: '📚',
+    voiceKey: 'col10',
+  },
 ]
 
-export const VALUES = [100, 200, 300, 400, 500, 600, 700, 800] as const
+export const VALUES = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000] as const
 
 export type BoardCell = {
   /** Уникальный id ячейки на поле: `${column}-${value}` или `mystery-a` / `mystery-b`. */
@@ -81,22 +117,25 @@ export type BoardCell = {
   bonus?: 200 | -400
 }
 
-/** 48 основных ячеек: 6 колонок × 8 строк (100…800). */
+/** 100 основных ячеек: 10 колонок × 10 строк (100…1000). */
+/** Вопросы/события по колонкам (по 10 уровней сложности в каждой). */
+export const COLUMN_QUESTIONS: Record<ColumnId, CellDef[]> = {
+  facts,
+  riddles,
+  truefalse: trueFalse,
+  double: doubleColumn,
+  chaos: chaosColumn,
+  emoji: emojiColumn,
+  movies: moviesColumn,
+  geo: geoColumn,
+  science: scienceColumn,
+  books: booksColumn,
+}
+
 const boardCells: BoardCell[] = []
 for (const col of COLUMNS) {
   for (const value of VALUES) {
-    const list: CellDef[] =
-      col.id === 'facts'
-        ? facts
-        : col.id === 'riddles'
-          ? riddles
-          : col.id === 'truefalse'
-            ? trueFalse
-            : col.id === 'double'
-              ? doubleColumn
-              : col.id === 'chaos'
-                ? chaosColumn
-                : emojiColumn
+    const list: CellDef[] = COLUMN_QUESTIONS[col.id]
     const def = list.find((q) => q.value === value)
     if (!def) throw new Error(`Нет вопроса для ${col.id}-${value}`)
     boardCells.push({
@@ -126,4 +165,15 @@ export function columnMeta(id: ColumnId): ColumnMeta {
   return COLUMNS.find((c) => c.id === id)!
 }
 
-export { facts, riddles, trueFalse, doubleColumn, chaosColumn, emojiColumn }
+export {
+  facts,
+  riddles,
+  trueFalse,
+  doubleColumn,
+  chaosColumn,
+  emojiColumn,
+  moviesColumn,
+  geoColumn,
+  scienceColumn,
+  booksColumn,
+}

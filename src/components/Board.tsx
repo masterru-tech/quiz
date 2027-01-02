@@ -16,6 +16,10 @@ const COLUMN_STYLES: Record<string, { from: string; to: string; ring: string; te
   double: { from: 'from-emerald-500/25', to: 'to-green-800/20', ring: 'ring-emerald-400/30', text: 'text-emerald-200' },
   chaos: { from: 'from-rose-500/25', to: 'to-pink-800/20', ring: 'ring-rose-400/30', text: 'text-rose-200' },
   emoji: { from: 'from-yellow-400/25', to: 'to-amber-700/20', ring: 'ring-yellow-300/30', text: 'text-yellow-200' },
+  movies: { from: 'from-pink-500/25', to: 'to-fuchsia-800/20', ring: 'ring-pink-400/30', text: 'text-pink-200' },
+  geo: { from: 'from-cyan-500/25', to: 'to-sky-800/20', ring: 'ring-cyan-400/30', text: 'text-cyan-200' },
+  science: { from: 'from-slate-400/25', to: 'to-slate-700/20', ring: 'ring-slate-300/30', text: 'text-slate-200' },
+  books: { from: 'from-purple-500/25', to: 'to-indigo-800/20', ring: 'ring-purple-400/30', text: 'text-purple-200' },
 }
 
 export default function Board({ state, onOpen, disabled }: Props) {
@@ -25,26 +29,27 @@ export default function Board({ state, onOpen, disabled }: Props) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       {/* Заголовки колонок */}
-      <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-10 gap-1 sm:gap-1.5">
         {COLUMNS.map((col) => {
           const st = COLUMN_STYLES[col.id]
           return (
             <div
               key={col.id}
-              className={`relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b ${st.from} ${st.to} px-1 py-1.5 text-center ring-1 ${st.ring}`}
+              className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-b ${st.from} ${st.to} px-0.5 py-1 text-center ring-1 ${st.ring}`}
+              title={`${col.title} — ${col.subtitle}`}
             >
-              <span className="text-base leading-none sm:text-lg">{col.icon}</span>
-              <span className={`font-display text-[10px] leading-tight sm:text-[11px] lg:text-xs ${st.text}`}>
+              <span className="text-sm leading-none sm:text-base">{col.icon}</span>
+              <span className={`line-clamp-2 font-display text-[8px] leading-[1.1] sm:text-[9px] lg:text-[10px] ${st.text}`}>
                 {col.title}
               </span>
-              <span className="hidden text-[10px] leading-none text-ice/50 lg:block">{col.subtitle}</span>
+              <span className="hidden text-[8px] leading-none text-ice/45 xl:block">{col.subtitle}</span>
             </div>
           )
         })}
       </div>
 
-      {/* Сетка 6×8 */}
-      <div className="grid min-h-0 flex-1 grid-cols-6 grid-rows-8 gap-1.5 sm:gap-2">
+      {/* Сетка 10×10: 100 ячеек (стоимости 100…1000) */}
+      <div className="grid min-h-0 flex-1 grid-cols-10 grid-rows-10 gap-1 sm:gap-1.5">
         {VALUES.map((value) =>
           COLUMNS.map((col) => {
             const id = `${col.id}-${value}`
@@ -64,14 +69,15 @@ export default function Board({ state, onOpen, disabled }: Props) {
               >
                 {used ? (
                   <span className="flex h-full w-full items-center justify-center">
-                    <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-400/15 text-[11px] text-emerald-300/70 sm:h-7 sm:w-7 sm:text-sm">
+                    <span className="grid h-5 w-5 place-items-center rounded-full bg-emerald-400/15 text-[10px] text-emerald-300/70 sm:h-6 sm:w-6 sm:text-xs">
                       ✓
                     </span>
                   </span>
                 ) : (
-                  <span className="flex h-full w-full flex-col items-center justify-center gap-0.5">
-                    <span className="text-[15px] leading-none sm:text-lg lg:text-2xl">{value}</span>
-                    <span className="text-[9px] leading-none text-ice/45 sm:text-[10px]">очков</span>
+                  <span className="flex h-full w-full items-center justify-center">
+                    <span className="font-display text-[11px] leading-none sm:text-[13px] lg:text-base xl:text-lg">
+                      {value}
+                    </span>
                   </span>
                 )}
                 {!used && (
@@ -83,14 +89,14 @@ export default function Board({ state, onOpen, disabled }: Props) {
         )}
       </div>
 
-      {/* Панель «НЕ ОТКРЫВАТЬ!» */}
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-stretch gap-2">
-        <div className="relative flex items-center justify-center overflow-hidden rounded-xl border border-rose-400/30 bg-gradient-to-br from-rose-500/20 to-abyss/60 px-2 py-2 text-center">
-          <span className="font-display text-[11px] leading-tight text-rose-200 sm:text-xs lg:text-sm">
+      {/* Нижний ряд «НЕ ОТКРЫВАТЬ!» — вписан в общую сетку 10 колонок */}
+      <div className="grid grid-cols-10 items-stretch gap-1 sm:gap-1.5">
+        <div className="col-span-2 relative flex items-center justify-center overflow-hidden rounded-lg border border-rose-400/30 bg-gradient-to-br from-rose-500/20 to-abyss/60 px-1 py-2 text-center">
+          <span className="font-display text-[9px] font-bold leading-tight text-rose-200 sm:text-[10px] lg:text-xs">
             НЕ ОТКРЫВАТЬ!
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="col-span-8 grid grid-cols-2 gap-1 sm:gap-1.5">
           {['mystery-a', 'mystery-b'].map((id) => {
             const used = !!state.used[id]
             return (
@@ -99,7 +105,7 @@ export default function Board({ state, onOpen, disabled }: Props) {
                 type="button"
                 disabled={used || disabled}
                 onClick={() => onOpen(id)}
-                className={`cell-btn relative overflow-hidden rounded-xl border px-2 py-2 font-display text-[11px] font-bold leading-tight sm:text-xs lg:text-sm ${
+                className={`cell-btn relative overflow-hidden rounded-lg border px-1 py-2 font-display text-[9px] font-bold leading-tight sm:text-[10px] lg:text-xs ${
                   used
                     ? 'cursor-default border-white/5 bg-abyss/50 text-ice/25'
                     : 'border-rose-300/50 bg-gradient-to-br from-rose-500/30 via-rose-700/20 to-amber-500/20 text-rose-50 shadow-[0_0_26px_rgba(251,113,133,0.22)] hover:border-gold-300/70 hover:shadow-[0_0_34px_rgba(242,201,76,0.35)]'
@@ -114,7 +120,7 @@ export default function Board({ state, onOpen, disabled }: Props) {
                   </span>
                 ) : (
                   <span className="relative z-10 flex items-center justify-center gap-1">
-                    <span className="text-base leading-none">❓</span>
+                    <span className="text-sm leading-none">❓</span>
                     <span className="uppercase tracking-wide">НЕ ОТКРЫВАТЬ!</span>
                   </span>
                 )}
@@ -131,7 +137,7 @@ export default function Board({ state, onOpen, disabled }: Props) {
           Ход: <span className="font-semibold text-gold-300">{active?.name ?? '—'}</span>
         </span>
         <span>
-          Открыто ячеек: {Object.keys(state.used).length} из 50
+          Открыто ячеек: {Object.keys(state.used).length} из {VALUES.length * COLUMNS.length + 2}
           {mysteryPlus ? ' · бонусные ячейки перемешаны' : ''}
         </span>
       </div>

@@ -69,6 +69,28 @@ export type VoiceKey =
   | 'winner'
   | 'thanks'
   | 'kick'
+  | 'col7'
+  | 'col8'
+  | 'col9'
+  | 'col10'
+  | 'pot'
+  | 'crown'
+  | 'praise_0'
+  | 'praise_1'
+  | 'praise_2'
+  | 'praise_3'
+  | 'praise_4'
+  | 'praise_5'
+  | 'praise_6'
+  | 'praise_7'
+  | 'praise_8'
+  | 'praise_9'
+  | 'praise_10'
+  | 'praise_11'
+  | 'praise_12'
+  | 'praise_13'
+  | 'praise_14'
+  | 'praise_15'
 
 const BASE = import.meta.env.BASE_URL || '/'
 const audioUrl = (key: VoiceKey): string => `${BASE}audio/${key}.mp3${VOICE_VERSION}`
@@ -98,6 +120,28 @@ const FALLBACK_TEXT: Partial<Record<VoiceKey, string>> = {
   winner: 'Победитель определён!',
   thanks: 'Спасибо за игру, вы все молодцы!',
   kick: 'Игрок выбывает из игры, остальные продолжают!',
+  col7: 'Колонка «Кино и мультфильмы»!',
+  col8: 'Колонка «Чудеса света»! География!',
+  col9: 'Колонка «Наука и изобретения»!',
+  col10: 'Колонка «Книги и сказки»!',
+  pot: 'Банк для всех! Тебе сто очков, а каждый соперник получает по пятьдесят!',
+  crown: 'Корона снимается с лидера! Сто пятьдесят очков переходят к тебе!',
+  praise_0: 'Молодчина!',
+  praise_1: 'Моя умница!',
+  praise_2: 'Красава!',
+  praise_3: 'Ну ты голова!',
+  praise_4: 'Блестяще!',
+  praise_5: 'Вот это да!',
+  praise_6: 'Умница и гений!',
+  praise_7: 'Великолепно!',
+  praise_8: 'Ты просто супер!',
+  praise_9: 'Гордость команды!',
+  praise_10: 'Как по учебнику!',
+  praise_11: 'Точный ответ!',
+  praise_12: 'Победа за тобой!',
+  praise_13: 'Здорово придумано!',
+  praise_14: 'Вот это знания!',
+  praise_15: 'Так держать!',
 }
 
 export type PlayOptions = {
@@ -246,4 +290,58 @@ export function voiceState(): { key: string; queued: number; speaking: boolean; 
     speaking: audioManager.isSpeaking(),
     plays: audioManager.playCount,
   }
+}
+
+/**
+ * Персональная фраза похвалы: имя игрока приходит из пользовательского ввода,
+ * поэтому готового mp3 для неё нет — фраза читается голосом ведущего
+ * через тот же AudioManager (та же очередь, без наложений).
+ */
+export function playPraise(text: string, opts: PlayOptions & { playerId?: string } = {}): boolean {
+  return audioManager.play(
+    {
+      key: `praise:${opts.playerId ?? ''}:${text}`,
+      fallbackText: text,
+      onEnd: opts.onEnd,
+    },
+    { afterCurrent: opts.afterCurrent },
+  )
+}
+
+/** Шаг сценария озвучки: готовая реплика или персональная фраза с именем. */
+export type VoiceStep =
+  | { kind: 'key'; key: VoiceKey }
+  | { kind: 'praise'; text: string; playerId?: string; index?: number }
+
+/**
+ * Проигрывает сценарий из нескольких шагов строго последовательно:
+ * каждая следующая реплика стартует по onended предыдущей.
+ * Удобно для цепочек вида «верно» → «похвала с именем» → «очки начислены».
+ */
+export function playVoiceSequence(steps: VoiceStep[], opts: PlayOptions = {}): boolean {
+  return audioManager.play(
+    steps.map((step, i) => {
+      const last = i === steps.length - 1
+      if (step.kind === 'praise') {
+        // Индекс фразы нужен, чтобы взять её mp3-фолбэк без имени.
+        const praiseKey = `praise_${step.index ?? 0}` as VoiceKey
+        return {
+          key: `praise:${step.playerId ?? ''}:${step.text}`,
+          fallbackText: step.text,
+          // Если браузер не умеет говорить по-русски — сыграем готовый mp3
+          // с той же фразой (без имени), чтобы похвала всё равно прозвучала.
+          url: audioUrl(praiseKey),
+          speechFirst: true,
+          onEnd: last ? opts.onEnd : undefined,
+        }
+      }
+      return {
+        key: step.key,
+        url: audioUrl(step.key),
+        fallbackText: FALLBACK_TEXT[step.key],
+        onEnd: last ? opts.onEnd : undefined,
+      }
+    }),
+    { afterCurrent: opts.afterCurrent },
+  )
 }

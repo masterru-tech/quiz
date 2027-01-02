@@ -24,6 +24,8 @@ const TITLES: Record<ChaosId, string> = {
   heist: 'Ограбление века',
   roulette: 'Рулетка судьбы',
   allin: 'Ва-банк судьбы',
+  pot: 'Банк для всех',
+  crown: 'Корона снимается',
 }
 
 const ICONS: Record<ChaosId, string> = {
@@ -35,6 +37,8 @@ const ICONS: Record<ChaosId, string> = {
   heist: '🦹',
   roulette: '🎯',
   allin: '🎲',
+  pot: '🏦',
+  crown: '👑',
 }
 
 export default function ChaosStage({ state, current, chaos, player, onResolve, outcome, onContinue }: Props) {
@@ -70,6 +74,8 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
       heist: 'heist',
       roulette: 'roulette',
       allin: 'allin',
+      pot: 'pot',
+      crown: 'crown',
     }
     if (introFor.current !== chaos) {
       introFor.current = chaos
@@ -80,7 +86,7 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
       keepVoiceAlive()
     }
     const t = window.setTimeout(
-      () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist'].includes(chaos) ? 'choice' : 'anim'),
+      () => setPhase(['coin', 'boxes', 'roulette', 'allin', 'hand', 'tax', 'reverse', 'heist', 'pot', 'crown'].includes(chaos) ? 'choice' : 'anim'),
       200,
     )
     timers.current.push(t)
@@ -137,6 +143,10 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
     if (chaos === 'roulette') map.roulette = outcome.boxIndex === 0 ? 'rl_plus' : outcome.boxIndex === 1 ? 'rl_zero' : 'rl_swap'
     if (chaos === 'allin')
       map.allin = outcome.boxIndex === 0 ? 'allin_win' : outcome.boxIndex === 1 ? 'allin_lose' : 'allin_safe'
+    // Для «Банка» и «Короны» вступление уже всё объяснило, поэтому в конце —
+    // короткая реплика про начисление (без повтора длинной фразы).
+    if (chaos === 'pot') map.pot = outcome.delta > 0 ? 'plus' : 'zero'
+    if (chaos === 'crown') map.crown = outcome.delta > 0 ? 'plus' : 'zero'
     const key = map[chaos]
     // Результат объявляется строго после того, как ведущий договорит
     // вступление («Монетка в воздухе!», «Открываем шкатулку!» и т. д.).
@@ -396,15 +406,15 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
           )}
 
           {/* ТАКС / РЕВЕРС / ОГРАБЛЕНИЕ — запускаются кнопкой */}
-          {['tax', 'reverse', 'heist'].includes(chaos) && !outcome && phase === 'choice' && (
+          {['tax', 'reverse', 'heist', 'pot', 'crown'].includes(chaos) && !outcome && phase === 'choice' && (
             <button
               type="button"
               onClick={() => {
-                if (chaos === 'tax') sfx.plus()
+                if (chaos === 'tax' || chaos === 'pot') sfx.plus()
                 else if (chaos === 'reverse') sfx.whoosh()
                 else sfx.drumroll()
                 setPhase('anim')
-                const t = window.setTimeout(() => onResolve({}), chaos === 'heist' ? 1100 : 700)
+                const t = window.setTimeout(() => onResolve({}), chaos === 'heist' || chaos === 'pot' ? 1100 : 700)
                 timers.current.push(t)
               }}
               className="rounded-2xl border border-rose-300/60 bg-gradient-to-r from-rose-500/20 to-gold-300/15 px-8 py-3.5 font-display text-lg font-bold text-rose-100 transition-all hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(251,113,133,0.35)]"
@@ -412,13 +422,17 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
               {chaos === 'tax' && 'Проверить баланс'}
               {chaos === 'reverse' && 'Развернуть очередь'}
               {chaos === 'heist' && 'Начать ограбление'}
+              {chaos === 'pot' && 'Открыть банк'}
+              {chaos === 'crown' && 'Снять корону'}
             </button>
           )}
-          {['tax', 'reverse', 'heist'].includes(chaos) && !outcome && phase !== 'choice' && (
+          {['tax', 'reverse', 'heist', 'pot', 'crown'].includes(chaos) && !outcome && phase !== 'choice' && (
             <p className="text-sm text-ice/70">
               {chaos === 'tax' && 'Проверяем баланс…'}
               {chaos === 'reverse' && 'Разворачиваем очередь…'}
               {chaos === 'heist' && 'Соперники скидываются по 100 очков…'}
+              {chaos === 'pot' && 'Делим банк…'}
+              {chaos === 'crown' && 'Снимаем корону с лидера…'}
             </p>
           )}
 
@@ -472,6 +486,18 @@ export default function ChaosStage({ state, current, chaos, player, onResolve, o
               {player.score > 1000
                 ? `Баланс ${player.score} — больше 1000. Налог 200 очков уйдёт самому бедному игроку${poor ? ` (${poor.name})` : ''}.`
                 : `Баланс ${player.score} — меньше 1000. Ты получишь 200 очков из банка.`}
+            </p>
+          )}
+          {!outcome && phase === 'choice' && chaos === 'pot' && (
+            <p className="max-w-md text-sm text-ice/70">
+              Банк открывается для всех: тебе <span className="font-bold text-emerald-300">+100 очков</span>, а каждый
+              соперник получает по <span className="font-bold text-emerald-300">+50 очков</span>.
+            </p>
+          )}
+          {!outcome && phase === 'choice' && chaos === 'crown' && (
+            <p className="max-w-md text-sm text-ice/70">
+              Корона снимается с нынешнего лидера{leader ? ` (${leader.name})` : ''}:{' '}
+              <span className="font-bold text-emerald-300">+150 очков</span> переходят тебе.
             </p>
           )}
           {!outcome && chaos === 'roulette' && phase === 'choice' && leader && (

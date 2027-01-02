@@ -1,7 +1,27 @@
 /** Экспортирует тексты вопросов для генерации озвучки (см. scripts/extract_questions.mjs). */
-import { facts, riddles, trueFalse, doubleColumn, emojiColumn } from './content'
+import {
+  facts,
+  riddles,
+  trueFalse,
+  doubleColumn,
+  emojiColumn,
+  moviesColumn,
+  geoColumn,
+  scienceColumn,
+  booksColumn,
+} from './content'
 
-const all = [...facts, ...riddles, ...trueFalse, ...doubleColumn, ...emojiColumn]
+const all = [
+  ...facts,
+  ...riddles,
+  ...trueFalse,
+  ...doubleColumn,
+  ...emojiColumn,
+  ...moviesColumn,
+  ...geoColumn,
+  ...scienceColumn,
+  ...booksColumn,
+]
 
 const out: Record<string, string> = {}
 for (const q of all) {

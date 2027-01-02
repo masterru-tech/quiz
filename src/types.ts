@@ -10,11 +10,22 @@ export type Player = {
   color?: string
 }
 
-export type ColumnId = 'facts' | 'riddles' | 'truefalse' | 'double' | 'chaos' | 'emoji'
+export type ColumnId =
+  | 'facts'
+  | 'riddles'
+  | 'truefalse'
+  | 'double'
+  | 'chaos'
+  | 'emoji'
+  | 'movies'
+  | 'geo'
+  | 'science'
+  | 'books'
 
 export type CellKind = 'question' | 'double' | 'chaos' | 'mystery'
 
-export type ChoiceId = 'yes' | 'no' | 'true' | 'false'
+/** Идентификатор варианта ответа: 'yes'/'no', 'true'/'false' или произвольный. */
+export type ChoiceId = string
 
 export type ChaosId =
   | 'coin'
@@ -25,6 +36,8 @@ export type ChaosId =
   | 'heist'
   | 'roulette'
   | 'allin'
+  | 'pot'
+  | 'crown'
 
 export type BaseQuestion = {
   id: string
@@ -76,7 +89,7 @@ export type GameState = {
   turn: number
   /** Направление хода: 1 — по часовой (вправо), -1 — реверс. */
   direction: 1 | -1
-  /** Состояние 48 обычных ячеек + 2 бонусных «НЕ ОТКРЫВАТЬ!». */
+  /** Состояние 100 обычных ячеек (10×10) + 2 бонусных «НЕ ОТКРЫВАТЬ!». */
   used: Record<string, boolean>
   openedBy: Record<string, string>
   /** Текущая ячейка. */
